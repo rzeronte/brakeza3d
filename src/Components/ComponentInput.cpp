@@ -214,10 +214,10 @@ void ComponentInput::ApplySmoothedMouseLook()
         const auto up    = invRot * Vertex3D(0, 1, 0);
         camera->setPosition(camera->getPosition()
             + right.getScaled(-rawDx * panSpeed)
-            + up.getScaled(    rawDy * panSpeed));
+            + up.getScaled(    rawDy * panSpeed * Config::get()->MOUSE_PAN_VERTICAL_RATIO));
     } else {
         camera->Yaw(-smoothedMouseLookDx * Config::get()->MOUSE_SENSITIVITY);
-        camera->Pitch(smoothedMouseLookDy * Config::get()->MOUSE_SENSITIVITY);
+        camera->Pitch(smoothedMouseLookDy * Config::get()->MOUSE_SENSITIVITY * Config::get()->MOUSE_PITCH_RATIO);
 
         camera->setRotation(M3::getMatrixRotationForEulerAngles(
             camera->getPitch(),
@@ -238,7 +238,7 @@ void ComponentInput::HandleKeyboardMovingCamera() const
 
     if (keyboard[SDL_SCANCODE_UP]) {
         if (isShiftPressed) {
-            camera->MoveVertical(Config::get()->WALKING_SPEED);
+            camera->MoveVertical(Config::get()->VERTICAL_SPEED);
         } else {
             camera->MoveForward(Config::get()->WALKING_SPEED);
         }
@@ -246,7 +246,7 @@ void ComponentInput::HandleKeyboardMovingCamera() const
 
     if (keyboard[SDL_SCANCODE_DOWN]) {
         if (isShiftPressed) {
-            camera->MoveVertical(-Config::get()->WALKING_SPEED);
+            camera->MoveVertical(-Config::get()->VERTICAL_SPEED);
         } else {
             camera->MoveBackward(Config::get()->WALKING_SPEED);
         }

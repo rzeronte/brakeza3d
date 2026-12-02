@@ -28,6 +28,7 @@
 #include "../../../include/Loaders/SceneChecker.h"
 #include "../../../include/Loaders/SceneLoader.h"
 #include "../../../include/Misc/Tools.h"
+#include "../../../include/Misc/AssetPaths.h"
 #include "../../../include/Render/Drawable.h"
 #include "../../../include/GUI/Widgets/GUIFields.h"
 
@@ -495,12 +496,44 @@ void FileSystemGUI::DrawWinMediaBrowser(GUIType::BrowserCache &browser, TextureP
     // Selector Images / Textures / Videos
     static int selectedFolderIndex = 0;
     const char* folderOptions[] = { "Images", "Textures", "Videos" };
-    std::string rootFolders[] = { Config::get()->IMAGES_FOLDER, Config::get()->TEXTURES_FOLDER, Config::get()->VIDEOS_FOLDER };
+
+    // "Project active": muestra el mismo tipo de carpeta pero SOLO del proyecto activo (su carpeta de assets);
+    // sin marcar, solo las del core del motor. Deshabilitado si no hay proyecto con assets propios.
+    static bool useProject = false;
+    static std::string lastRootsKey;
+    const bool projectAvailable = AssetPaths::IsActive();
+    if (!projectAvailable) useProject = false;
+
+    const std::string baseRoot = [&]() {
+        if (!useProject) return Config::get()->ASSETS_FOLDER;
+        std::string r = AssetPaths::GetProjectRoot();
+        if (!r.empty() && r.back() != '/' && r.back() != '\\') r += "/";
+        return r;
+    }();
+    const std::string rootFolders[] = {
+        useProject ? baseRoot + "images/"   : Config::get()->IMAGES_FOLDER,
+        useProject ? baseRoot + "textures/" : Config::get()->TEXTURES_FOLDER,
+        useProject ? baseRoot + "videos/"   : Config::get()->VIDEOS_FOLDER
+    };
+
+    // Cambió el origen (checkbox o proyecto activo): volver a la raíz del tipo elegido
+    const bool rootsChanged = (lastRootsKey != baseRoot);
+    lastRootsKey = baseRoot;
 
     ImGui::SetNextItemWidth(120);
-    if (ImGui::Combo("Source##images_folder", &selectedFolderIndex, folderOptions, IM_ARRAYSIZE(folderOptions))) {
+    const bool sourceChanged = ImGui::Combo("Source##images_folder", &selectedFolderIndex, folderOptions, IM_ARRAYSIZE(folderOptions));
+
+    ImGui::SameLine();
+    ImGui::BeginDisabled(!projectAvailable);
+    ImGui::Checkbox("Project active##media_project", &useProject);
+    ImGui::EndDisabled();
+    if (!projectAvailable && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
+        ImGui::SetTooltip("No project with its own assets folder is loaded");
+    }
+
+    if (sourceChanged || rootsChanged) {
         browser.currentFolder = rootFolders[selectedFolderIndex];
-        if (selectedFolderIndex < 2) browser.onChangeFolderCallback();
+        if (selectedFolderIndex != 2) browser.onChangeFolderCallback();
     }
 
     const bool isVideoMode = selectedFolderIndex == 2;
@@ -520,7 +553,8 @@ void FileSystemGUI::DrawWinMediaBrowser(GUIType::BrowserCache &browser, TextureP
         ImGui::TextDisabled("Drag a video onto an Image2D");
         ImGui::Separator();
 
-        auto videoFiles = Tools::getFolderFiles(Config::get()->VIDEOS_FOLDER, "mp4");
+        std::string videosFolder = rootFolders[2];
+        auto videoFiles = Tools::getFolderFiles(videosFolder, "mp4");
         if (videoFiles.empty()) {
             Drawable::WarningMessage("No .mp4 files found in videos/");
             return;
@@ -538,7 +572,7 @@ void FileSystemGUI::DrawWinMediaBrowser(GUIType::BrowserCache &browser, TextureP
         if (ImGui::BeginTable("VideosTable", columns, tflags)) {
             int count = 0;
             for (const auto &file : videoFiles) {
-                std::string fullPath = Config::get()->VIDEOS_FOLDER + file;
+                std::string fullPath = videosFolder + file;
 
                 if (count % columns == 0) ImGui::TableNextRow();
                 ImGui::TableNextColumn();

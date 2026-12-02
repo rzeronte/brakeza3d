@@ -92,6 +92,14 @@ bool GlyphAtlas::build(TTF_Font* font, int atlasSize)
     atlas->uploadAtlasToGL();
     atlasTexture = atlas->getAtlasGLTexture();
 
+    // El texto se dibuja casi siempre MUY por debajo del tamaño del atlas (glifos de 35 px; con fontScale 0.4 salen a ~14 px): con GL_LINEAR
+    // a secas el muestreo se salta píxeles y las letras salen pixeladas. Con mipmaps se promedian. El sesgo de LOD negativo recupera nitidez.
+    glBindTexture(GL_TEXTURE_2D, atlasTexture);
+    glGenerateMipmap(GL_TEXTURE_2D);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+    glTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_LOD_BIAS, -0.25f);
+    glBindTexture(GL_TEXTURE_2D, 0);
+
     built = true;
     LOG_MESSAGE("[GlyphAtlas] Done: %d glyphs packed, %d failed (GL texture ID: %u)", packed, failed, atlasTexture);
     return true;

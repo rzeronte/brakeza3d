@@ -67,6 +67,7 @@ struct Mesh3DData {
 
     AABB3D localAabb;
     bool visibleInFrustum = true;
+    bool hidden = false;          // oculto por script (Mesh3D::setSubmeshHidden): no se dibuja nunca; respeta el culling por submesh
 };
 
 class Mesh3D : public Object3D
@@ -97,6 +98,8 @@ protected:
     // a true junto con sharedModel; Mesh3DAnimation la pone a true junto con su propio
     // sharedAnimModel (Mesh3D no necesita conocer el tipo AnimationData).
     bool sharedStaticGeometry = false;
+    std::string pickRedirectObject;
+    std::string pickRedirectSuffix;
 
     AABB3D aabb;
     Octree *octree = nullptr;
@@ -226,6 +229,11 @@ public:
     [[nodiscard]] size_t getVisibleInstanceChunkCount() const;
     [[nodiscard]] const std::string &getModelFile() const                         { return sourceFile.str(); }
     [[nodiscard]] bool isMipmaps() const                                          { return mipmaps; }
+    // Redireccion del clic: un submesh de esta malla se reporta como un submesh de OTRO objeto (p. ej. las tapas de city_roofs cuentan como
+    // su edificio en "city": el sufijo se quita del nombre). Vacio = sin redireccion. Lo aplica SelectionManager.
+    void setPickRedirect(const std::string &objectName, const std::string &suffix)  { pickRedirectObject = objectName; pickRedirectSuffix = suffix; }
+    [[nodiscard]] const std::string &getPickRedirectObject() const                 { return pickRedirectObject; }
+    [[nodiscard]] const std::string &getPickRedirectSuffix() const                 { return pickRedirectSuffix; }
     void setMipmaps(bool value);
     void applyMipmapsToTextures();                                                // hilo principal, con las texturas ya asignadas
     [[nodiscard]] bool isEmissionEnabled() const                                  { return emissionEnabled; }

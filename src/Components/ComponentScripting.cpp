@@ -71,6 +71,9 @@ void ComponentScripting::onUpdate()
     if (!isEnabled()) return;
 
     if (stateScripts == Config::LUA_PLAY) {
+        // La matriz de cámara (UBO) la refresca ComponentRender::onUpdate, que va DESPUÉS de los scripts: lo que un script dibuja
+        // directo (tinte/contorno de edificios...) usaba la de la trama anterior y, con la cámara moviéndose, iba un frame retrasado.
+        Components::get()->Render()->UpdateCameraUBO();
         RunScripts();
         // Tras todos los scripts: separa los agentes (CrowdSolver) con las posiciones que acaban de fijar
         auto &measures = Profiler::get()->getComponentMeasures();

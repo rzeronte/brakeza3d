@@ -113,6 +113,7 @@ void LUAIntegrationShaders(sol::state &lua)
         "LightPoint",         &ObjectFactory::CreateLightPoint,
         "LightSpot",          &ObjectFactory::CreateLightSpot,
         "ParticleEmitter",    &ObjectFactory::CreateParticleEmitter,
+        "Swarm",              &ObjectFactory::CreateSwarm,
         "Projectile",         &ObjectFactory::CreateProjectile,
         "TextWriter",         &ObjectFactory::CreateTextWriter,
         "ScriptLUA",          &ObjectFactory::CreateScriptLUA,

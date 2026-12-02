@@ -255,8 +255,8 @@ void Brakeza::ControlFrameRate() const
     if (!Config::get()->LIMIT_FRAMERATE) return;
 
     const float frameDelay = 1000.0f / static_cast<float>(Config::get()->FRAMERATE);
-    if (deltaTime < frameDelay) {
-        SDL_Delay(floor(frameDelay - deltaTime));
+    if (realDeltaTime < frameDelay) {
+        SDL_Delay(floor(frameDelay - realDeltaTime));
     }
 }
 
@@ -287,7 +287,8 @@ void Brakeza::AddObject3D(Object3D *obj, const std::string &label)
 void Brakeza::UpdateTimer()
 {
     current_ticks = static_cast<float>(timer.getTicks());
-    deltaTime = current_ticks - last_ticks;
+    realDeltaTime = current_ticks - last_ticks;
+    deltaTime = realDeltaTime * timeScale;
     last_ticks = current_ticks;
     executionTime += deltaTime / 1000.f;
 }

@@ -38,6 +38,7 @@
 #include "../../include/Threads/ThreadJobLoadMesh3DAnimation.h"
 #include "../../include/Threads/ThreadJobLoadObject.h"
 #include "../../include/Threads/ThreadJobLoadParticleEmitter.h"
+#include "../../include/Threads/ThreadJobLoadSwarm.h"
 #include "../../include/3D/Sound3D.h"
 #include "../../include/Serializers/Sound3DSerializer.h"
 #include "../../include/Threads/ThreadJobLoadSound3D.h"
@@ -186,6 +187,17 @@ LightSpot* ObjectFactory::CreateLightSpot(const Vertex3D &position, const Color 
 
     auto json = JSONSerializerRegistry::instance().serialize(o);
     Brakeza::get()->PoolCompute().enqueueWithMainThreadCallback(std::make_shared<ThreadJobLoadLightSpot>(o, json));
+
+    return o;
+}
+
+Swarm* ObjectFactory::CreateSwarm(const Vertex3D &position, const Vertex3D &size)
+{
+    auto *o = new Swarm(position, size);
+    o->setName(Brakeza::UniqueObjectLabel("Swarm"));
+
+    auto json = JSONSerializerRegistry::instance().serialize(o);
+    Brakeza::get()->PoolCompute().enqueueWithMainThreadCallback(std::make_shared<ThreadJobLoadSwarm>(o, json));
 
     return o;
 }

@@ -176,6 +176,9 @@ void LUAIntegrationComponents(sol::state &lua)
         "clearSelection", &ComponentRender::clearSelection,
         "setDragSelectEnabled", [](ComponentRender* cr, bool v) { cr->getSelectionManager().setRectSelectEnabled(v); },
         "consumeRectSelectionDone", [](ComponentRender* cr) -> bool { return cr->getSelectionManager().consumeRectSelectionDone(); },
+        // render:setRectSelectionMultiMask(mascara) / setRectSelectionSingleMask(mascara): filtro del recuadro de seleccion (ver SelectionManager.h)
+        "setRectSelectionMultiMask",  [](ComponentRender* cr, unsigned int m) { cr->getSelectionManager().setRectMultiMask(m); },
+        "setRectSelectionSingleMask", [](ComponentRender* cr, unsigned int m) { cr->getSelectionManager().setRectSingleMask(m); },
         "setSelectedObject", &ComponentRender::setSelectedObject,
         "hasMultipleSelected", &ComponentRender::hasMultipleSelected,
         "isObjectInSelection", [](ComponentRender* cr, Object3D* o) -> bool {
@@ -219,12 +222,24 @@ void LUAIntegrationComponents(sol::state &lua)
             if (!Brakeza::get()->isValidObjectPointer(obj)) return Vertex3D::zero();
             return self.getSubmeshCenter(obj, submeshName);
         },
+        // getSubmeshSize(obj, submesh): (ancho, alto, fondo) de la AABB en mundo del submesh; (0,0,0) si no existe
+        "getSubmeshSize", [](ComponentRender& self, Object3D* obj, const std::string& submeshName) -> Vertex3D {
+            if (!Brakeza::get()->isValidObjectPointer(obj)) return Vertex3D::zero();
+            return self.getSubmeshSize(obj, submeshName);
+        },
         // getSubmeshTop(obj, submesh [, minHeightFraction = 0.5 [, minUpFacing = 0.5]]): highest point of the
         // submesh, over its upper surface (see ComponentRender::getSubmeshTop)
         "getSubmeshTop", [](ComponentRender& self, Object3D* obj, const std::string& submeshName,
                             sol::optional<float> minHeightFraction, sol::optional<float> minUpFacing) -> Vertex3D {
             if (!Brakeza::get()->isValidObjectPointer(obj)) return Vertex3D::zero();
             return self.getSubmeshTop(obj, submeshName, minHeightFraction.value_or(0.5f), minUpFacing.value_or(0.5f));
+        },
+        // getSubmeshRoofPath(obj, submesh, fromX, fromZ, targetX, targetZ [, inset = 0.8 [, heightTol = 1.0 [, minUpFacing = 0.7]]]): table of
+        // Vertex3D waypoints over the submesh's roof towards the roof point closest to the target (see ComponentRender::getSubmeshRoofPath)
+        "getSubmeshRoofPath", [](ComponentRender& self, Object3D* obj, const std::string& submeshName, float fromX, float fromZ, float targetX,
+                                 float targetZ, sol::optional<float> inset, sol::optional<float> heightTol, sol::optional<float> minUpFacing) -> std::vector<Vertex3D> {
+            if (!Brakeza::get()->isValidObjectPointer(obj)) return {};
+            return self.getSubmeshRoofPath(obj, submeshName, fromX, fromZ, targetX, targetZ, inset.value_or(0.8f), heightTol.value_or(1.0f), minUpFacing.value_or(0.7f));
         },
         "DrawCircle3D", &ComponentRender::DrawCircle3D,
         "drawAxisQuad",    &ComponentRender::drawAxisQuad,
@@ -238,6 +253,13 @@ void LUAIntegrationComponents(sol::state &lua)
             });
             r.getUIManager()->setTranslations(m);
         },
+        // Fuente de los tooltips de texto plano (ver UIManager::setTooltipFont)
+        "setUITooltipFont", [](ComponentRender& r, const std::string& fontPath) {
+            if (r.getUIManager()) r.getUIManager()->setTooltipFont(fontPath);
+        },
+        // Marca de capacidad: este ejecutable mide a 0 un elemento "icons" sin iconos (UIManager::getHeightDynamic). Los scripts lo usan para
+        // elegir paneles con filas de iconos (chat con NPCs) solo cuando no reservarian alto vacio.
+        "uiCollapsesEmptyIcons", [](ComponentRender&) { return true; },
         "drawWidget", [](ComponentRender& r, const std::string& name, sol::table data, sol::object fbArg, sol::object scaleArg) -> std::tuple<float, std::string, std::string, std::string> {
             if (!r.getUIManager()) return {0.0f, "", "", ""};
             std::string fb = (fbArg.valid() && fbArg.get_type() == sol::type::string)
@@ -342,6 +364,10 @@ void LUAIntegrationComponents(sol::state &lua)
         "clearWidgets", [](ComponentRender& r) {
             if (!r.getUIManager()) return;
             r.getUIManager()->clearWidgets();
+        },
+        // getScrollPercent(widgetRef, elementId): 0..1 of the scroll range of a "scroll" element, -1 if it is not scrolling
+        "getScrollPercent", [](ComponentRender& r, const std::string& widgetRef, const std::string& elementId) -> float {
+            return r.getUIManager() ? r.getUIManager()->getScrollPercent(widgetRef, elementId) : -1.0f;
         },
         "setWidgetAlpha", [](ComponentRender& r, float a) {
             if (r.getUIManager()) r.getUIManager()->setGlobalAlpha(a);

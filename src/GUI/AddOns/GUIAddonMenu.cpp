@@ -569,6 +569,9 @@ void GUIAddonMenu::MenuCamera()
             GUIFields::Float("Cursors speed walking", &Config::get()->WALKING_SPEED, 0.01f, 0.0f, 500.0f, "%.3f");
             MenuFieldIcon(IconGUI::CAMERA_CURSOR_SPEED_STRAFE);
             GUIFields::Float("Cursors speed strafe", &Config::get()->STRAFE_SPEED, 0.01f, 0.0f, 500.0f, "%.3f");
+            MenuFieldIcon(IconGUI::CAMERA_CURSOR_SPEED_WALKING);
+            GUIFields::Float("Cursors speed vertical (Shift)", &Config::get()->VERTICAL_SPEED, 0.01f, 0.0f, 500.0f, "%.3f",
+                             "Shift + up/down. Saved in the project");
         }
     }
     ImGui::SeparatorText("Camera GUI features");
@@ -590,6 +593,12 @@ void GUIAddonMenu::MenuCamera()
             if (mouse) {
                 MenuFieldIcon(IconGUI::CAMERA_MOUSE_LOOK);
                 GUIFields::Float("Sensibility", &Config::get()->MOUSE_SENSITIVITY, 0.001f, 0.0f, 1.0f, "%.3f");
+                MenuFieldIcon(IconGUI::CAMERA_MOUSE_LOOK);
+                GUIFields::Float("Vertical ratio (look)", &Config::get()->MOUSE_PITCH_RATIO, 0.01f, 0.05f, 3.0f, "%.2f",
+                                 "Vertical (pitch) sensibility relative to the horizontal one. 1.0 = same");
+                MenuFieldIcon(IconGUI::CAMERA_MOUSE_LOOK);
+                GUIFields::Float("Vertical ratio (pan)", &Config::get()->MOUSE_PAN_VERTICAL_RATIO, 0.01f, 0.05f, 3.0f, "%.2f",
+                                 "Vertical pan (Shift + middle button) relative to the horizontal one. 1.0 = same");
                 MenuFieldIcon(IconGUI::CAMERA_MOUSE_LOOK);
                 GUIFields::Float("Pan sensibility (Shift)", &Config::get()->MOUSE_PAN_SENSITIVITY, 0.01f, 0.05f, 5.0f, "%.2f",
                                  "Shift + middle button. 1.0 = the scene follows the cursor pixel by pixel (like Blender)");

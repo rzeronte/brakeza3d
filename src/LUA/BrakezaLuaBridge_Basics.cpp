@@ -248,6 +248,8 @@ void LUAIntegrationBasics(sol::state &lua)
         },
         "setHighlight",       &Object3D::setHighlight,
         "clearHighlight",     &Object3D::clearHighlight,
+        "setFlash",           &Object3D::setFlash,
+        "clearFlash",         &Object3D::clearFlash,
         "AttachScript", &Object3D::AttachScript,
         "AttachScriptAsync", [](Object3D* obj, const std::string& jsonPath) {
             Brakeza::get()->PoolCompute().enqueueWithMainThreadCallback(

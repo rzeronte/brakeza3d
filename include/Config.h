@@ -41,8 +41,7 @@ public:
     std::string ROOT_FOLDER           = "../";
     std::string CONFIG_FOLDER         = "../config/";
     std::string SHADERS_FOLDER        = "../GLSL/";
-    std::string ASSETS_FOLDER         = "../assets/";
-    std::string DOCUMENTATION_FOLDER  = "../doc/GUI/";
+    std::string ASSETS_FOLDER         = "../assets/";    std::string DOCUMENTATION_FOLDER  = "../doc/GUI/";
     std::string SPRITES_FOLDER        = ASSETS_FOLDER + "sprites/";
     std::string MAPS_FOLDER           = ASSETS_FOLDER + "maps/";
     std::string IMAGES_FOLDER         = ASSETS_FOLDER + "images/";
@@ -219,9 +218,15 @@ public:
     // KEYBOARD
     float WALKING_SPEED = 0.25f;
     float STRAFE_SPEED = 0.25f;
+    // Shift + cursores arriba/abajo (subir/bajar). Aparte de WALKING_SPEED para poder equilibrarlo con el lateral
+    float VERTICAL_SPEED = 0.175f;
 
     // MOUSE
     float MOUSE_SENSITIVITY = 0.075;
+    // Multiplicador de la sensibilidad en vertical (pitch) respecto a la horizontal (yaw); 1 = igual
+    float MOUSE_PITCH_RATIO = 0.7f;
+    // Multiplicador del pan vertical (Shift + botón central) respecto al horizontal; 1 = igual
+    float MOUSE_PAN_VERTICAL_RATIO = 0.7f;
     // Pan (Shift + botón central): 1 = la escena sigue al cursor píxel a píxel (como Blender), a la
     // distancia del objeto seleccionado o, sin selección, del punto de enfoque de la cámara
     float MOUSE_PAN_SENSITIVITY = 1.0f;

@@ -177,6 +177,7 @@ void Swarm::updateBoids()
     const float turnBlend = 1.0f - std::pow(1.0f - std::clamp(turnFactor, 0.001f, 1.0f), std::clamp(dt, 0.0f, 0.1f) * 60.0f);
 
     for (auto o: objects) {
+        if (planarXZ) o->velocity.y = 0;
         const Vertex3D previousVelocity = o->velocity;
         separation(o, objects, separationWeight * globalBiasSeparation);
         alignment(o, objects, alignmentWeight * globalBiasAlignment);
@@ -193,14 +194,22 @@ void Swarm::updateBoids()
 
         // Inertia: the boid turns towards the desired velocity instead of taking it from one frame to the next
         o->velocity = previousVelocity + (o->velocity - previousVelocity).getScaled(turnBlend);
+        if (planarXZ) o->velocity.y = 0;
 
         updatePosition(o, velocityBoidsFactor);
 
-        // Mirar hacia donde se mueve (antes miraba al centro del enjambre)
-        if (o->velocity.getModule() > 0.0001f) {
+        // Mirar hacia donde se mueve (antes miraba al centro del enjambre). En modo suelo lo hace el script con la velocidad.
+        if (!planarXZ && o->velocity.getModule() > 0.0001f) {
             o->object->LookAt(o->object->getPosition() + o->velocity);
         }
     }
+}
+
+SwarmObject* Swarm::createPredator(Object3D *mesh)
+{
+    auto *o = new SwarmObject(mesh);
+    addPredator(o);
+    return o;
 }
 
 void Swarm::addPredator(SwarmObject *o)
@@ -209,14 +218,20 @@ void Swarm::addPredator(SwarmObject *o)
     predators.emplace_back(o);
 }
 
-SwarmObject* Swarm::createBoid(Object3D *mesh)
+SwarmObject* Swarm::createBoid(Object3D *mesh, bool keepScale)
 {
-    mesh->setScale(0.50);
+    if (!keepScale) mesh->setScale(0.50);
     auto o = new SwarmObject();
 
     o->object = mesh;
     o->velocity = Vertex3D::randomVertex().getNormalize();
-    o->velocity.z = 0;
+    if (planarXZ) {
+        o->velocity.y = 0;
+        if (o->velocity.getModule() < 0.0001f) o->velocity = Vertex3D(1, 0, 0);
+        o->velocity = o->velocity.getNormalize();
+    } else {
+        o->velocity.z = 0;
+    }
 
     objects.emplace_back(o);
 
@@ -286,7 +301,7 @@ void Swarm::checkBoundsAndAdjustVelocity(SwarmObject* swarmObject) {
 
     // Si el objeto ha excedido los límites del AABB, aplica fuerza inversa (fricción)
     if (position.x < minBounds.x || position.x > maxBounds.x ||
-        position.y < minBounds.y || position.y > maxBounds.y ||
+        (!planarXZ && (position.y < minBounds.y || position.y > maxBounds.y)) ||
         position.z < minBounds.z || position.z > maxBounds.z) {
 
         attractTo(swarmObject, getPosition(), false, centerAttractionWeight);

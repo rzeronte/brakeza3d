@@ -75,6 +75,38 @@ void LUAIntegrationLights(sol::state &lua)
         "defaultParticlesContext", &ParticlesContext::defaultParticlesContext
     );
 
+    // Bandada de boids (Swarm): los miembros se mueven solos; los depredadores (p. ej. vehiculos) los hacen huir. Uso desde Lua (ver Systems/Protests.lua):
+    //   local sw = ObjectFactory.Swarm(Vertex3D.new(x, 0, z), Vertex3D.new(60, 40, 60)); sw:setPlanarXZ(true)
+    //   local boid = sw:createBoid(obj)        -- keepScale por defecto true desde Lua; boid.velocity es la velocidad actual (Vertex3D)
+    //   local pred = sw:createPredator(car)    -- sw:removePredator(pred) / sw:removeBoid(boid) / sw:reset()
+    lua.new_usertype<SwarmObject>("SwarmObject",
+        "object",   &SwarmObject::getObject,
+        "velocity", &SwarmObject::velocity
+    );
+
+    lua.new_usertype<Swarm>("Swarm",
+        sol::base_classes, sol::bases<Object3D>(),
+        "createBoid", sol::overload(
+            [](Swarm& s, Object3D* o) { return s.createBoid(o, true); },
+            [](Swarm& s, Object3D* o, bool keepScale) { return s.createBoid(o, keepScale); }),
+        "createPredator",            &Swarm::createPredator,
+        "removeBoid",                &Swarm::removeBoid,
+        "removePredator",            &Swarm::removePredator,
+        "reset",                     &Swarm::reset,
+        "setPlanarXZ",               &Swarm::setPlanarXZ,
+        "setSize",                   &Swarm::setSize,
+        "setFlockWeights",           &Swarm::setFlockWeights,
+        "setNeighborDist",           &Swarm::setNeighborDist,
+        "setMaxSpeed",               &Swarm::setMaxSpeed,
+        "setVelocityFactor",         &Swarm::setVelocityFactor,
+        "setTurnFactor",             &Swarm::setTurnFactor,
+        "setCenterAttractionWeight", &Swarm::setCenterAttractionWeight,
+        "setPredatorParams",         &Swarm::setPredatorParams,
+        "setDebug",                  &Swarm::setDebug,
+        "getBoidCount",              &Swarm::getBoidCount,
+        "getPredatorCount",          &Swarm::getPredatorCount
+    );
+
     lua.new_usertype<ParticleEmitter>("ParticleEmitter",
         sol::base_classes, sol::bases<Object3D>(),
         "setContext", &ParticleEmitter::setContext,

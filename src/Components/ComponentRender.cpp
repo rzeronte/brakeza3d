@@ -24,6 +24,8 @@
 #include "../../include/OpenGL/Nodes/ShaderNodesPostProcessing.h"
 #include <limits>
 #include <unordered_map>
+#include <map>
+#include <cstdint>
 #include <iostream>
 #include "../../include/Render/Profiler.h"
 #include "../../include/Render/Transforms.h"
@@ -1232,6 +1234,7 @@ void ComponentRender::drawOutlineSubmesh(Object3D* obj, const std::string& subme
     if (!obj) return;
     auto* mesh = dynamic_cast<Mesh3D*>(obj);
     if (!mesh) return;
+    UpdateCameraUBO();   // ver ComponentScripting::onUpdate: la cámara pudo moverse tras el último refresco
     shaders.shaderOGLOutline->drawOutlineSubmesh(mesh, submeshName, Color(r, g, b, a), thickness, Components::get()->Window()->getForegroundFramebuffer());
 }
 
@@ -1248,6 +1251,7 @@ void ComponentRender::drawFillSubmesh(Object3D* obj, const std::string& submeshN
     const auto dot = submeshName.rfind('.');
     if (dot != std::string::npos) prefix = submeshName.substr(0, dot);
 
+    UpdateCameraUBO();   // ver ComponentScripting::onUpdate: la cámara pudo moverse tras el último refresco
     const GLuint fbo = Components::get()->Window()->getForegroundFramebuffer();
     for (const auto& mm : mesh->getMeshData()) {
         if (mm.name.rfind(prefix, 0) != 0) continue;
@@ -1289,6 +1293,28 @@ Vertex3D ComponentRender::getSubmeshCenter(Object3D* obj, const std::string& sub
         }
     }
     return obj->getPosition();
+}
+
+Vertex3D ComponentRender::getSubmeshSize(Object3D* obj, const std::string& submeshName) const
+{
+    auto* mesh = dynamic_cast<Mesh3D*>(obj);
+    if (!mesh) return Vertex3D::zero();
+
+    for (const auto& md : mesh->getMeshData()) {
+        if (md.name != submeshName) continue;
+        const glm::mat4 model = mesh->getModelMatrix();
+        const Vertex3D& mn = md.localAabb.min;
+        const Vertex3D& mx = md.localAabb.max;
+        glm::vec3 wMin(std::numeric_limits<float>::max()), wMax(-std::numeric_limits<float>::max());
+        for (int i = 0; i < 8; i++) {
+            const glm::vec4 c((i & 1) ? mx.x : mn.x, (i & 2) ? mx.y : mn.y, (i & 4) ? mx.z : mn.z, 1.0f);
+            const glm::vec3 w = glm::vec3(model * c);
+            wMin = glm::min(wMin, w);
+            wMax = glm::max(wMax, w);
+        }
+        return Vertex3D(wMax.x - wMin.x, wMax.y - wMin.y, wMax.z - wMin.z);
+    }
+    return Vertex3D::zero();
 }
 
 // Highest point of a submesh (world space) lying over its upper surface. See the declaration.
@@ -1352,6 +1378,251 @@ Vertex3D ComponentRender::getSubmeshTop(Object3D* obj, const std::string& submes
         return found ? Vertex3D(bestC.x, wMax.y, bestC.y) : aabbTop;
     }
     return obj->getPosition();
+}
+
+// Camino por la AZOTEA de un submesh desde (fromX, fromZ) hasta el punto alcanzable de ella más cercano, en XZ, a (targetX, targetZ).
+// Azotea = triángulos que miran hacia arriba (|normal.y| >= minUpFacing) con el centroide a menos de heightTol de la cota máxima del
+// submesh. Se rasteriza a una rejilla (celda 0,5; mayor si la azotea es enorme), se erosiona `inset` unidades desde el borde para no
+// pisar el vacío, y se busca por la parte conectada con la salida (las azoteas no convexas, en L o con patios, no se atraviesan: se
+// rodean). Devuelve los puntos de paso (y = cota de la azotea) SIN el de salida, ya simplificados: entre dos consecutivos la recta es
+// transitable. Vacío si la azotea no se puede rasterizar o no hay celda transitable. Las rejillas se guardan en caché por submesh.
+namespace {
+struct RoofGrid {
+    float minX = 0.0f, minZ = 0.0f, cell = 0.5f, topY = 0.0f;
+    int w = 0, h = 0;
+    std::vector<uint8_t> walk;   // 1 = transitable (azotea con `inset` de margen al borde)
+    bool at(int x, int z) const { return x >= 0 && z >= 0 && x < w && z < h && walk[static_cast<size_t>(z) * w + x] != 0; }
+};
+}
+
+std::vector<Vertex3D> ComponentRender::getSubmeshRoofPath(Object3D* obj, const std::string& submeshName, float fromX, float fromZ,
+                                                          float targetX, float targetZ, float inset, float heightTol,
+                                                          float minUpFacing) const
+{
+    std::vector<Vertex3D> out;
+    if (!obj) return out;
+    auto* mesh = dynamic_cast<Mesh3D*>(obj);
+    if (!mesh) return out;
+
+    static std::unordered_map<std::string, RoofGrid> cache;
+    const RoofGrid* grid = nullptr;
+
+    // Un edificio puede venir en varias partes de malla ("BUILDING_12", "BUILDING_12.001"...): la azotea suele estar en otra que la del nombre
+    std::string prefix = submeshName;
+    { const auto dot = prefix.rfind('.'); if (dot != std::string::npos) prefix = prefix.substr(0, dot); }
+    auto isPart = [&](const std::string& n) {
+        return n == prefix || (n.size() > prefix.size() && n.compare(0, prefix.size(), prefix) == 0 && n[prefix.size()] == '.');
+    };
+    size_t totalTris = 0;
+    std::string partNames;
+    for (const auto& md : mesh->getMeshData()) {
+        if (!isPart(md.name)) continue;
+        totalTris += md.modelTriangles.size();
+        partNames += md.name + "(" + std::to_string(md.modelTriangles.size()) + ") ";
+    }
+    if (totalTris > 0) {
+        const std::string key = prefix + "@" + std::to_string(reinterpret_cast<uintptr_t>(mesh)) + "#" + std::to_string(totalTris)
+                              + "/" + std::to_string(inset) + "/" + std::to_string(heightTol);
+        auto it = cache.find(key);
+        if (it == cache.end()) {
+            if (cache.size() > 64) cache.clear();
+            const glm::mat4 model = mesh->getModelMatrix();
+            glm::vec3 wMin(std::numeric_limits<float>::max()), wMax(-std::numeric_limits<float>::max());
+            for (const auto& part : mesh->getMeshData()) {
+                if (!isPart(part.name)) continue;
+                const Vertex3D& mn = part.localAabb.min;
+                const Vertex3D& mx = part.localAabb.max;
+                for (int i = 0; i < 8; i++) {
+                    const glm::vec4 c((i & 1) ? mx.x : mn.x, (i & 2) ? mx.y : mn.y, (i & 4) ? mx.z : mn.z, 1.0f);
+                    const glm::vec3 wv = glm::vec3(model * c);
+                    wMin = glm::min(wMin, wv);
+                    wMax = glm::max(wMax, wv);
+                }
+            }
+            RoofGrid g;
+            g.topY = wMax.y;
+            g.cell = 0.5f;
+            const float spanX = wMax.x - wMin.x, spanZ = wMax.z - wMin.z;
+            while (spanX / g.cell > 400.0f || spanZ / g.cell > 400.0f) g.cell *= 2.0f;
+            g.minX = wMin.x;
+            g.minZ = wMin.z;
+            g.w = static_cast<int>(std::ceil(spanX / g.cell)) + 1;
+            g.h = static_cast<int>(std::ceil(spanZ / g.cell)) + 1;
+            std::vector<uint8_t> roof(static_cast<size_t>(g.w) * g.h, 0);
+
+            // Nivel de la azotea: la cota más alta con superficie plana de verdad. El punto más alto del submesh suele ser un aparato de la
+            // azotea (aire acondicionado, caseta, antena) y el suelo de la azotea queda por debajo: con la cota máxima la rejilla salía vacía.
+            // Se agrupa el área de los triángulos que miran hacia arriba (mitad superior del submesh) por cota (0,25) y se toma la cota más
+            // alta cuyo área acumulada (con sus vecinas) llega al 30 % de la del mejor nivel.
+            struct RoofTri { glm::vec3 a, b, c; float y; };
+            std::vector<RoofTri> cands;
+            std::map<int, float> areaByY;
+            const float yHalf = wMin.y + (wMax.y - wMin.y) * 0.5f;
+            for (const auto& part : mesh->getMeshData()) {
+              if (!isPart(part.name)) continue;
+              for (const Triangle* t : part.modelTriangles) {
+                const glm::vec3 a = glm::vec3(model * glm::vec4(t->A.x, t->A.y, t->A.z, 1.0f));
+                const glm::vec3 b = glm::vec3(model * glm::vec4(t->B.x, t->B.y, t->B.z, 1.0f));
+                const glm::vec3 c = glm::vec3(model * glm::vec4(t->C.x, t->C.y, t->C.z, 1.0f));
+                const float cy = (a.y + b.y + c.y) / 3.0f;
+                if (cy < yHalf) continue;
+                const glm::vec3 nrm = glm::cross(b - a, c - a);
+                const float nl = glm::length(nrm);
+                if (nl < 1e-9f || std::fabs(nrm.y) / nl < minUpFacing) continue;
+                cands.push_back({a, b, c, cy});
+                areaByY[static_cast<int>(std::lround(cy / 0.25f))] += 0.5f * std::fabs(nrm.y);   // área proyectada en XZ
+              }
+            }
+            float bestSmooth = 0.0f;
+            std::map<int, float> smooth;
+            for (const auto& kv : areaByY) {
+                float sum = 0.0f;
+                for (int d = -1; d <= 1; d++) { auto f = areaByY.find(kv.first + d); if (f != areaByY.end()) sum += f->second; }
+                smooth[kv.first] = sum;
+                bestSmooth = std::max(bestSmooth, sum);
+            }
+            float roofY = g.topY;
+            for (auto it2 = smooth.rbegin(); it2 != smooth.rend(); ++it2) {
+                if (it2->second >= 0.3f * bestSmooth) { roofY = it2->first * 0.25f; break; }
+            }
+            g.topY = roofY;
+            LOG_MESSAGE("[RoofPath] %s: partes %s| aabb y %.2f..%.2f, %zu triangulos candidatos, %zu niveles, nivel de azotea y=%.2f, rejilla %dx%d (celda %.2f)",
+                prefix.c_str(), partNames.c_str(), wMin.y, wMax.y, cands.size(), areaByY.size(), roofY, g.w, g.h, g.cell);
+
+            for (const RoofTri& t : cands) {
+                if (std::fabs(t.y - roofY) > heightTol) continue;
+                const glm::vec3 &a = t.a, &b = t.b, &c = t.c;
+                const int x0 = std::max(0, static_cast<int>(std::floor((std::min({a.x, b.x, c.x}) - g.minX) / g.cell)));
+                const int x1 = std::min(g.w - 1, static_cast<int>(std::ceil((std::max({a.x, b.x, c.x}) - g.minX) / g.cell)));
+                const int z0 = std::max(0, static_cast<int>(std::floor((std::min({a.z, b.z, c.z}) - g.minZ) / g.cell)));
+                const int z1 = std::min(g.h - 1, static_cast<int>(std::ceil((std::max({a.z, b.z, c.z}) - g.minZ) / g.cell)));
+                for (int zi = z0; zi <= z1; zi++) {
+                    for (int xi = x0; xi <= x1; xi++) {
+                        const float px = g.minX + xi * g.cell, pz = g.minZ + zi * g.cell;
+                        auto edge = [&](const glm::vec3& p, const glm::vec3& q) { return (q.x - p.x) * (pz - p.z) - (q.z - p.z) * (px - p.x); };
+                        const float e1 = edge(a, b), e2 = edge(b, c), e3 = edge(c, a);
+                        if (!((e1 < 0 || e2 < 0 || e3 < 0) && (e1 > 0 || e2 > 0 || e3 > 0))) roof[static_cast<size_t>(zi) * g.w + xi] = 1;
+                    }
+                }
+            }
+
+            // Erosión: una celda es transitable si ninguna celda a menos de `inset` es vacío (fuera de la rejilla cuenta como vacío)
+            const int r = std::max(0, static_cast<int>(std::ceil(inset / g.cell)));
+            g.walk.assign(roof.size(), 0);
+            for (int zi = 0; zi < g.h; zi++) {
+                for (int xi = 0; xi < g.w; xi++) {
+                    if (!roof[static_cast<size_t>(zi) * g.w + xi]) continue;
+                    bool ok = true;
+                    for (int dz = -r; dz <= r && ok; dz++) {
+                        for (int dx = -r; dx <= r; dx++) {
+                            if (dx * dx + dz * dz > r * r) continue;
+                            const int nx = xi + dx, nz = zi + dz;
+                            if (nx < 0 || nz < 0 || nx >= g.w || nz >= g.h || !roof[static_cast<size_t>(nz) * g.w + nx]) { ok = false; break; }
+                        }
+                    }
+                    g.walk[static_cast<size_t>(zi) * g.w + xi] = ok ? 1 : 0;
+                }
+            }
+            {
+                size_t roofCells = 0, walkCells = 0;
+                for (uint8_t v : roof) roofCells += v;
+                for (uint8_t v : g.walk) walkCells += v;
+                LOG_MESSAGE("[RoofPath] %s: %zu celdas de azotea, %zu transitables tras erosion de %.2f", submeshName.c_str(), roofCells, walkCells, inset);
+            }
+            it = cache.emplace(key, std::move(g)).first;
+        }
+        grid = &it->second;
+    }
+    if (grid == nullptr || grid->w <= 0 || grid->h <= 0) {
+        LOG_MESSAGE("[RoofPath] %s: sin rejilla (submesh desconocido o vacio)", submeshName.c_str());
+        return out;
+    }
+
+    const RoofGrid& g = *grid;
+    auto cellX = [&](float wx) { return static_cast<int>(std::lround((wx - g.minX) / g.cell)); };
+    auto cellZ = [&](float wz) { return static_cast<int>(std::lround((wz - g.minZ) / g.cell)); };
+    auto idx = [&](int x, int z) { return static_cast<size_t>(z) * g.w + x; };
+
+    // Celda de salida: la propia si es transitable; si no, la transitable más cercana (corona creciente, hasta 6 celdas)
+    int sx = std::clamp(cellX(fromX), 0, g.w - 1), sz = std::clamp(cellZ(fromZ), 0, g.h - 1);
+    if (!g.at(sx, sz)) {
+        bool found = false;
+        for (int rad = 1; rad <= 6 && !found; rad++) {
+            float bestD = std::numeric_limits<float>::max();
+            for (int dz = -rad; dz <= rad; dz++) {
+                for (int dx = -rad; dx <= rad; dx++) {
+                    if (std::max(std::abs(dx), std::abs(dz)) != rad || !g.at(sx + dx, sz + dz)) continue;
+                    const float d = static_cast<float>(dx * dx + dz * dz);
+                    if (d < bestD) { bestD = d; found = true; }
+                }
+            }
+            if (found) {
+                bestD = std::numeric_limits<float>::max();
+                int bx = sx, bz = sz;
+                for (int dz = -rad; dz <= rad; dz++) {
+                    for (int dx = -rad; dx <= rad; dx++) {
+                        if (std::max(std::abs(dx), std::abs(dz)) != rad || !g.at(sx + dx, sz + dz)) continue;
+                        const float d = static_cast<float>(dx * dx + dz * dz);
+                        if (d < bestD) { bestD = d; bx = sx + dx; bz = sz + dz; }
+                    }
+                }
+                sx = bx; sz = bz;
+            }
+        }
+        if (!found) { LOG_MESSAGE("[RoofPath] %s: la salida (%.1f, %.1f) no esta cerca de ninguna celda transitable", submeshName.c_str(), fromX, fromZ); return out; }
+    }
+
+    // BFS de 8 vecinos (sin cortar esquinas) por la parte conectada; el destino es la celda alcanzable más cercana al objetivo
+    std::vector<int> parent(g.walk.size(), -2);
+    std::vector<int> queue;
+    queue.reserve(g.walk.size());
+    parent[idx(sx, sz)] = -1;
+    queue.push_back(static_cast<int>(idx(sx, sz)));
+    int goal = static_cast<int>(idx(sx, sz));
+    float goalD = std::numeric_limits<float>::max();
+    for (size_t head = 0; head < queue.size(); head++) {
+        const int cur = queue[head];
+        const int cx = cur % g.w, cz = cur / g.w;
+        const float wx = g.minX + cx * g.cell, wz = g.minZ + cz * g.cell;
+        const float d = (wx - targetX) * (wx - targetX) + (wz - targetZ) * (wz - targetZ);
+        if (d < goalD) { goalD = d; goal = cur; }
+        for (int dz = -1; dz <= 1; dz++) {
+            for (int dx = -1; dx <= 1; dx++) {
+                if (dx == 0 && dz == 0) continue;
+                const int nx = cx + dx, nz = cz + dz;
+                if (!g.at(nx, nz) || parent[idx(nx, nz)] != -2) continue;
+                if (dx != 0 && dz != 0 && (!g.at(cx + dx, cz) || !g.at(cx, cz + dz))) continue;
+                parent[idx(nx, nz)] = cur;
+                queue.push_back(static_cast<int>(idx(nx, nz)));
+            }
+        }
+    }
+
+    std::vector<int> cells;   // de la salida al destino
+    for (int c = goal; c != -1; c = parent[c]) cells.push_back(c);
+    std::reverse(cells.begin(), cells.end());
+
+    // Simplificación: desde cada punto, el más lejano al que se llega en línea recta sin salir de las celdas transitables
+    auto clear = [&](int a, int b) {
+        const float ax = static_cast<float>(a % g.w), az = static_cast<float>(a / g.w);
+        const float bx = static_cast<float>(b % g.w), bz = static_cast<float>(b / g.w);
+        const float len = std::max(std::fabs(bx - ax), std::fabs(bz - az));
+        const int steps = std::max(1, static_cast<int>(std::ceil(len * 2.0f)));
+        for (int i = 1; i < steps; i++) {
+            const float t = static_cast<float>(i) / steps;
+            if (!g.at(static_cast<int>(std::lround(ax + (bx - ax) * t)), static_cast<int>(std::lround(az + (bz - az) * t)))) return false;
+        }
+        return true;
+    };
+    size_t i = 0;
+    while (i + 1 < cells.size()) {
+        size_t j = cells.size() - 1;
+        while (j > i + 1 && !clear(cells[i], cells[j])) j--;
+        const int c = cells[j];
+        out.emplace_back(g.minX + (c % g.w) * g.cell, g.topY, g.minZ + (c / g.w) * g.cell);
+        i = j;
+    }
+    return out;
 }
 
 void ComponentRender::DrawCircle3D(Vertex3D center, float radius, float r, float g, float b, float a) const

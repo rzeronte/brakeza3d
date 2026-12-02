@@ -719,6 +719,8 @@ float UIManager::renderWidgetAt(UIWidget& w, float x, float y, const UIWidgetRen
                 return step * (float)cnt + navH;
             }
         }
+        // "icons" sin iconos (data.iconList vacia): no ocupa alto en un apilado yAuto (p. ej. la fila de iconos bajo un mensaje del chat)
+        if (sc.kind == UIElementKind::Icons && elData.provided && elData.iconList.empty()) return 0.0f;
         // Wrapped text: as tall as its lines (the text comes from data, so it can't be static)
         if (sc.kind == UIElementKind::Text && sc.wrap && sc.w > 0.0f) {
             const std::string& txt = translate(elData.text.empty() ? sc.staticText : elData.text);
@@ -2007,6 +2009,7 @@ void UIManager::renderScroll(const UIElement& el, float x, float y, const UIElem
     pushClip({ vx, vy, vw, vh });
     renderWidgetAt(it->second, vx, vy - st.offset, sub, true);
     st.contentH = lastContentH;
+    st.viewportH = vh;
     popClip();
     clampOffset();
 
@@ -2020,6 +2023,15 @@ void UIManager::renderScroll(const UIElement& el, float x, float y, const UIElem
         render->DrawFilledRectToFB((int)barX, (int)vy,     (int)barW, (int)vh,     applyGA(track),              currentFB);
         render->DrawFilledRectToFB((int)barX, (int)thumbY, (int)barW, (int)thumbH, applyGA(el.scrollbarColor), currentFB);
     }
+}
+
+float UIManager::getScrollPercent(const std::string& widgetRef, const std::string& elementId) const
+{
+    auto it = scrollStates.find(widgetRef + "#" + elementId);
+    if (it == scrollStates.end()) return -1.0f;
+    const float range = it->second.contentH - it->second.viewportH;
+    if (range <= 0.5f) return -1.0f;
+    return std::clamp(it->second.offset / range, 0.0f, 1.0f);
 }
 
 Image* UIManager::getCachedImage(const std::string& path)
@@ -2395,13 +2407,16 @@ void UIManager::flushTooltip(float dt)
     constexpr float scale  = 0.45f;
     constexpr float pad    = 8.0f;
 
+    // Fuente propia de los tooltips (si el proyecto la fijo): el writer por defecto solo trae mayusculas
+    TextWriter* const ttw = tooltipFont.empty() ? tw : writerForFont(tooltipFont);
+
     // Medidas reales del atlas (como el texto de los botones en renderElement): antes eran
     // estimaciones fijas (13 px de ancho por carácter, 22 px de alto) y la fuente mide ~35-42 px de
     // alto de línea, así que el texto se salía por abajo del cuadro, pegado al borde.
     float textW = scale * 13.0f * (float)pendingTooltip.text.size();
     float textH = scale * 22.0f;
-    if (tw->getGlyphAtlas() && tw->getGlyphAtlas()->isBuilt()) {
-        const GlyphAtlas* ga = tw->getGlyphAtlas();
+    if (ttw->getGlyphAtlas() && ttw->getGlyphAtlas()->isBuilt()) {
+        const GlyphAtlas* ga = ttw->getGlyphAtlas();
         float cx = 0.0f;
         for (const char* p = pendingTooltip.text.c_str(); *p; ) {
             const GlyphInfo& g = ga->getGlyphInfo(GlyphNextCodepoint(p));   // UTF-8
@@ -2428,7 +2443,7 @@ void UIManager::flushTooltip(float dt)
     render->DrawFilledRectToFB((int)bx,            (int)(by+boxH-1),   (int)boxW, 1, applyGA(border), tfb);
     render->DrawFilledRectToFB((int)bx,            (int)by,            1, (int)boxH, applyGA(border), tfb);
     render->DrawFilledRectToFB((int)(bx+boxW-1),   (int)by,            1, (int)boxH, applyGA(border), tfb);
-    tw->writeTextAtlasToFB((int)(bx + pad), (int)(by + pad), pendingTooltip.text.c_str(), applyGA(text), scale, tfb);
+    ttw->writeTextAtlasToFB((int)(bx + pad), (int)(by + pad), pendingTooltip.text.c_str(), applyGA(text), scale, tfb);
 
     globalAlpha = 1.0f;
 }

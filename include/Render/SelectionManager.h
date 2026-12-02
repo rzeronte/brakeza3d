@@ -10,6 +10,7 @@
 #ifndef BRAKEZA3D_SELECTIONMANAGER_H
 #define BRAKEZA3D_SELECTIONMANAGER_H
 
+#include <cstdint>
 #include <vector>
 #include <string>
 #include <SDL2/SDL_events.h>
@@ -35,10 +36,18 @@ class SelectionManager {
     bool pendingClickCtrl        = false;
     Object3D* pendingClickObject = nullptr;  // copia interna, no afectada por clearLeftClickedObject
     bool rectSelectionDone       = false;    // se acaba de resolver una seleccion por recuadro (la consume el juego para filtrarla)
+    uint32_t rectMultiMask       = 0;        // mascara espacial de los objetos que se pueden elegir en grupo con el recuadro (0 = sin filtro)
+    uint32_t rectSingleMask      = 0;        // mascara de los objetos que solo se pueden elegir de uno en uno (ver update())
 
 public:
     // true una sola vez tras cada seleccion por recuadro
     bool consumeRectSelectionDone()     { const bool v = rectSelectionDone; rectSelectionDone = false; return v; }
+    // Filtro del recuadro aplicado AQUI, el mismo fotograma en que se selecciona (filtrarlo despues desde un script dejaba un fotograma con la
+    // seleccion sin filtrar). Con varios objetos dentro del recuadro: si hay alguno de rectMultiMask se quedan solo esos; si no hay ninguno
+    // y hay exactamente uno de rectSingleMask, se queda ese; en otro caso, ninguno. Con un solo objeto dentro no se filtra nada.
+    // Que significa cada mascara lo decide el proyecto (el motor solo compara bits de la mascara espacial de cada objeto).
+    void setRectMultiMask(uint32_t m)   { rectMultiMask = m; }
+    void setRectSingleMask(uint32_t m)  { rectSingleMask = m; }
     void setSelectedObject(Object3D *o);
     void addToSelection(Object3D *o);
     void removeFromSelection(const Object3D *o);

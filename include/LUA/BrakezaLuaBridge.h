@@ -34,6 +34,7 @@
 #include "../3D/Image3DAnimation.h"
 #include "../3D/Image3DAnimation360.h"
 #include "../3D/ParticleEmitter.h"
+#include "../3D/Swarm.h"
 #include "../Render/Profiler.h"
 #include "../3D/Sound3D.h"
 #include "../Misc/VideoPlayer.h"

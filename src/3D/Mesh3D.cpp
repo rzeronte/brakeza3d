@@ -464,7 +464,7 @@ void Mesh3D::updateSubmeshFrustumVisibility()
             glm::vec4 wp = model * glm::vec4(m.localAabb.vertices[i].toGLM(), 1.0f);
             worldAabb.vertices[i] = Vertex3D(wp.x / wp.w, wp.y / wp.w, wp.z / wp.w);
         }
-        m.visibleInFrustum = Frustum::isAABBVisibleInFrustum(&worldAabb);
+        m.visibleInFrustum = !m.hidden && Frustum::isAABBVisibleInFrustum(&worldAabb);
     }
 }
 
@@ -531,6 +531,17 @@ void Mesh3D::onUpdate()
 
     if (highlighted) {
         render->getShaders()->shaderOGLOutline->drawOutline(this, Color(1.0f, 0.5f, 0.0f, 1.0f), 0.1f, window->getForegroundFramebuffer());
+        render->InvalidateRenderStateCache();
+    }
+
+    // Flash (setFlash): tinte translúcido de todo el mesh, igual que el de los edificios seleccionados (ShaderOGLColor::RenderTint)
+    if (flashed) {
+        auto *shaderColor = render->getShaders()->shaderOGLColor;
+        const GLuint fgFbo = window->getForegroundFramebuffer();
+        for (const auto &mm : meshes) {
+            shaderColor->RenderTint(getModelMatrix(), mm.vertexBuffer, mm.uvBuffer, mm.normalBuffer,
+                                    static_cast<int>(mm.vertices.size()), flashColor, flashAlpha, fgFbo, mm.indexBuffer, mm.indexCount);
+        }
         render->InvalidateRenderStateCache();
     }
 

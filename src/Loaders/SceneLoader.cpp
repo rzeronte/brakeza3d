@@ -17,6 +17,7 @@
 #include "../../include/Config.h"
 #include "../../include/GUI/Windows/FileSystemGUI.h"
 #include "../../include/Misc/Tools.h"
+#include "../../include/Misc/AssetPaths.h"
 #include "../../include/Misc/Logging.h"
 #include "../../include/Components/Components.h"
 #include "../../include/Brakeza.h"
@@ -407,7 +408,8 @@ void SceneLoader::SaveSceneParts(const FilePath::SceneFile &filename, const Save
     }
 
     char *printed = cJSON_Print(root);
-    Tools::WriteToFile(filename, printed);
+    // Se lee con ReadFile (proyecto primero, core de respaldo): se escribe en el MISMO fichero, no en la ruta literal del core
+    Tools::WriteToFile(AssetPaths::Resolve(filename.str()), printed);
     free(printed);
     cJSON_Delete(root);
     LOG_MESSAGE("[SceneLoader] Special save in '%s': %s", filename.c_str(), saved.empty() ? "(nothing selected)" : saved.c_str());

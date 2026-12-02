@@ -63,6 +63,25 @@ void LUAIntegrationMeshes(sol::state &lua)
             // Lua corre en el hilo principal, asi que setMipmaps toca GL directamente.
             if (img && m.isMipmaps() && !img->isMipmaps()) img->setMipmaps(true);
         },
+        // setPickRedirect(objeto, sufijo): los clics sobre submeshes de esta malla cuentan como clics sobre el mismo submesh (sin el sufijo) del objeto dado
+        "setPickRedirect", &Mesh3D::setPickRedirect,
+        // setSubmeshHidden(nombre, oculto) / setAllSubmeshesHidden(oculto): oculta submeshes concretos (solo con frustumCullSubmeshes activo en el objeto)
+        "setSubmeshHidden", [](Mesh3D& m, const std::string& submeshName, bool hidden) {
+            for (auto& md : m.getMeshData()) {
+                if (md.name == submeshName) md.hidden = hidden;
+            }
+        },
+        "setAllSubmeshesHidden", [](Mesh3D& m, bool hidden) {
+            for (auto& md : m.getMeshData()) md.hidden = hidden;
+        },
+        // Indice de material (el que usa setDiffuseTexture) del submesh de nombre dado; -1 si no existe. Con un material por submesh
+        // (p. ej. las tapas de CITY_ROOFS) permite retexturizar un submesh concreto.
+        "getSubmeshMaterialIndex", [](Mesh3D& m, const std::string& submeshName) -> int {
+            for (const auto& md : m.getMeshData()) {
+                if (md.name == submeshName) return md.materialIndex;
+            }
+            return -1;
+        },
         "getDiffuseTextureFile", [](Mesh3D& m, int meshIdx) -> std::string {
             auto& textures = m.getModelTextures();
             if (meshIdx < 0 || meshIdx >= (int)textures.size() || textures[meshIdx] == nullptr) return "";

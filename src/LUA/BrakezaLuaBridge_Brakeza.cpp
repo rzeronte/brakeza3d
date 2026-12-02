@@ -18,6 +18,10 @@ void LUAIntegrationBrakeza(sol::state &lua)
         "getDeltaTimeMicro",  &Brakeza::getScriptDeltaTimeMicro,
         "getDeltaTimeMS",  &Brakeza::getScriptDeltaTimeMS,
         "getExecutionTime", &Brakeza::getExecutionTime,
+        // Escala de tiempo global (1 = normal): ralentiza o congela fisica, animaciones y los deltas de los scripts. Hit-stop, camara lenta
+        "getTimeScale", &Brakeza::getTimeScale,
+        "getRealDeltaTime", &Brakeza::getRealDeltaTime,
+        "setTimeScale", &Brakeza::setTimeScale,
         // Función estática: vale Brakeza.uniqueObjectLabel("x") y también Brakeza:uniqueObjectLabel("x"). Con los dos
         // puntos Lua pasa 'Brakeza' como primer argumento y el const char* quedaba NULL (strlen(NULL), crash)
         "uniqueObjectLabel", [](sol::variadic_args va) -> std::string {
@@ -46,6 +50,15 @@ void LUAIntegrationBrakeza(sol::state &lua)
         },
         "AddObject3D",  &Brakeza::AddObject3D,
         "getObjectByName",    &Brakeza::getObjectByName,
+        // getLightByName(name): la luz con su tipo real (SpotLight3D / LightPoint3D) para poder cambiar su color desde Lua; nil si no es una luz
+        "getLightByName", [](Brakeza* b, const std::string& name, sol::this_state st) -> sol::object {
+            sol::state_view lua(st);
+            Object3D* o = b->getObjectByName(name);
+            if (o == nullptr) return sol::nil;
+            if (o->getTypeObject() == ObjectType::LightSpot) return sol::make_object(lua, static_cast<LightSpot*>(o));
+            if (o->getTypeObject() == ObjectType::LightPoint) return sol::make_object(lua, static_cast<LightPoint*>(o));
+            return sol::nil;
+        },
         // Diagnóstico: todos los objetos de escena como tablas {name, type (ObjectType),
         // x, y, z, scripts (nº de scripts enganchados), removed, enabled}
         "getSceneObjectsInfo", [](Brakeza* b, sol::this_state st) -> sol::table {

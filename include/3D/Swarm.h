@@ -27,6 +27,7 @@ public:
     explicit SwarmObject(Object3D *object) : object(object) {}
     Object3D *object;
     Vertex3D velocity;
+    [[nodiscard]] Object3D* getObject() const { return object; }
 };
 
 class Swarm : public Object3D {
@@ -65,6 +66,10 @@ class Swarm : public Object3D {
 
     Vertex3D size;
 
+    // Modo "suelo" (RTS): los boids solo se mueven en el plano XZ (su Y no cambia), no se les cambia la escala al crearlos y no se giran solos
+    // (el script les pone la orientacion con la velocidad de SwarmObject). Por defecto apagado: el comportamiento de siempre.
+    bool planarXZ = false;
+
     float resolveRetryTimer = 0.0f;   // reintento de resolvePendingMembers mientras falten miembros
 
     std::vector<std::string> pendingBoidNames;
@@ -79,7 +84,10 @@ public:
     void limitVelocity(SwarmObject *object, float speedFactor = 1.0f) const;
     void updateBounds();
     void onUpdate() override;
-    SwarmObject* createBoid(Object3D *object);
+    // keepScale = true: no se pisa la escala del objeto (por defecto se fija a 0.5 como siempre)
+    SwarmObject* createBoid(Object3D *object, bool keepScale = false);
+    // Depredador a partir de un objeto (un vehiculo): los boids huyen de el. Devuelve el miembro para poder quitarlo con removePredator.
+    SwarmObject* createPredator(Object3D *object);
 private:
     Vertex3D randomVertexInsideAABB();
 public:
@@ -91,6 +99,19 @@ public:
     void checkBoundsAndAdjustVelocity(SwarmObject* swarmObject);
     void addPredator(SwarmObject *o);
     void reset();
+    // ---- Ajustes desde scripts (Lua) ----
+    void setPlanarXZ(bool v) { planarXZ = v; }
+    void setSize(const Vertex3D &s) { size = s; updateBounds(); }
+    void setFlockWeights(float separation, float alignment, float cohesion) { separationWeight = separation; alignmentWeight = alignment; cohesionWeight = cohesion; }
+    void setNeighborDist(float v) { neighborDist = v; }
+    void setMaxSpeed(float v) { maxSpeed = v; }
+    void setVelocityFactor(float v) { velocityBoidsFactor = v; }
+    void setTurnFactor(float v) { turnFactor = v; }
+    void setCenterAttractionWeight(float v) { centerAttractionWeight = v; }
+    void setPredatorParams(float threshold, float avoidanceWeight, float panicSpeedFactor) { predatorThreshold = threshold; predatorAvoidanceWeight = avoidanceWeight; predatorPanicSpeedFactor = panicSpeedFactor; }
+    void setDebug(bool v) { debug = v; }
+    [[nodiscard]] int getBoidCount() const { return (int) objects.size(); }
+    [[nodiscard]] int getPredatorCount() const { return (int) predators.size(); }
     void removeBoid(SwarmObject *o);
     void removePredator(SwarmObject *o);
     // quiet = no registrar en el log los miembros que aún no existen (reintentos periódicos)

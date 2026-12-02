@@ -12,9 +12,26 @@
 #include <SDL2/SDL.h>
 #include "../../include/Render/SelectionManager.h"
 #include "../../include/3D/Object3D.h"
+#include "../../include/3D/Mesh3D.h"
 #include "../../include/Components/Components.h"
 #include "../../include/Brakeza.h"
 #include "../../include/Misc/Logging.h"
+
+namespace {
+// Clic sobre un submesh de una malla con redireccion (Mesh3D::setPickRedirect): se devuelve el objeto destino y el nombre sin sufijo.
+void applyPickRedirect(Object3D *&obj, std::string &submesh)
+{
+    auto *mesh = dynamic_cast<Mesh3D *>(obj);
+    if (mesh == nullptr || mesh->getPickRedirectObject().empty()) return;
+    Object3D *target = Brakeza::get()->getObjectByName(mesh->getPickRedirectObject());
+    if (target == nullptr) return;
+    const std::string &suffix = mesh->getPickRedirectSuffix();
+    if (!suffix.empty() && submesh.size() > suffix.size() && submesh.compare(submesh.size() - suffix.size(), suffix.size(), suffix) == 0) {
+        submesh.erase(submesh.size() - suffix.size());
+    }
+    obj = target;
+}
+}
 
 bool SelectionManager::isObjectAlive(Object3D* o) const
 {
@@ -164,6 +181,7 @@ void SelectionManager::processSDLEvent(SDL_Event *event)
                 if (entry.first != nullptr) {
                     lastRightClickedObject = entry.first;
                     lastRightClickedSubmeshName = entry.second;
+                    applyPickRedirect(lastRightClickedObject, lastRightClickedSubmeshName);
                     LOG_MESSAGE("[Selection] RClick submesh: '%s' (parent: %s)", entry.second.c_str(), entry.first->getName().c_str());
                 }
             }
@@ -186,6 +204,7 @@ void SelectionManager::processSDLEvent(SDL_Event *event)
                 if (entry.first != nullptr) {
                     clicked        = entry.first;
                     clickedSubmesh = entry.second;
+                    applyPickRedirect(clicked, clickedSubmesh);
                 }
             }
             if (clicked == nullptr) {
@@ -221,6 +240,7 @@ void SelectionManager::update()
         auto window = Components::get()->Window();
         const auto ids = window->readAsyncPickingRect();
         if (!pendingClickCtrl) selectedObjects.clear();
+        std::vector<Object3D*> candidates;
         for (unsigned int id : ids) {
             Object3D *o = Brakeza::get()->getObjectById(id);
             if (o == nullptr) {
@@ -228,10 +248,25 @@ void SelectionManager::update()
                 o = entry.first;
             }
             if (o == nullptr) continue;
-            if (o->isEnabled() && o->isSelectable() && !isObjectInSelection(o)) {
-                selectedObjects.push_back(o);
+            if (o->isEnabled() && o->isSelectable() && !isObjectInSelection(o)
+                && std::find(candidates.begin(), candidates.end(), o) == candidates.end()) {
+                candidates.push_back(o);
             }
         }
+        // Varios objetos en el recuadro (contando los ya seleccionados si Ctrl): solo los de rectMultiMask; si no hay ninguno y hay
+        // EXACTAMENTE uno de rectSingleMask, ese (un clic cuenta como recuadro diminuto y puede recoger tambien otros objetos
+        // seleccionables); con varios de rectSingleMask o ninguno, nada.
+        if (rectMultiMask != 0 && selectedObjects.size() + candidates.size() > 1) {
+            std::vector<Object3D*> multi, single;
+            for (Object3D *o : candidates) {
+                if ((o->getSpatialMask() & rectMultiMask) != 0)         multi.push_back(o);
+                else if ((o->getSpatialMask() & rectSingleMask) != 0)   single.push_back(o);
+            }
+            if (!multi.empty())                                         candidates = multi;
+            else if (selectedObjects.empty() && single.size() == 1)     candidates = single;
+            else                                                        candidates.clear();
+        }
+        for (Object3D *o : candidates) selectedObjects.push_back(o);
         rectSelectionDone = true;
         LOG_MESSAGE("[Selection] Rect selection: %zu objects", selectedObjects.size());
         return;

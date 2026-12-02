@@ -24,7 +24,9 @@
 
 class Brakeza
 {
-    float deltaTime = 0;
+    float deltaTime = 0;                // ms del frame ya multiplicados por timeScale (lo que ven fisica, animaciones y scripts)
+    float realDeltaTime = 0;            // ms reales del frame, sin escalar (limitador de FPS)
+    float timeScale = 1.f;              // 1 = normal; <1 camara lenta / congelado breve (hit-stop); afecta a deltaTime y executionTime
     float last_ticks = 0;
     float current_ticks = 0;
     float executionTime = 0;
@@ -113,6 +115,9 @@ public:
     }
 
     float getExecutionTime() const                              { return executionTime; }
+    float getRealDeltaTime() const                              { return realDeltaTime / 1000.f; }   // s reales del frame, sin timeScale (temporizadores de hit-stop)
+    float getTimeScale() const                                  { return timeScale; }
+    void setTimeScale(const float s)                            { timeScale = s < 0.f ? 0.f : (s > 4.f ? 4.f : s); }
     std::vector<Object3D *> &getSceneObjects()                  { return objects; }
     std::vector<Object3D *> copySceneObjects() const {
         std::shared_lock lock(objectsMutex);

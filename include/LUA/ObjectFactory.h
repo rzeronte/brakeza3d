@@ -24,6 +24,7 @@
 #include "../3D/Mesh3D.h"
 #include "../3D/Mesh3DAnimation.h"
 #include "../3D/ParticleEmitter.h"
+#include "../3D/Swarm.h"
 #include "../3D/Projectile.h"
 #include "../Render/TextWriter.h"
 
@@ -40,6 +41,7 @@ class ObjectFactory {
     static Mesh3DAnimation* CreateMesh3DAnimation(const std::string &file, const Vertex3D &position);
     static LightPoint* CreateLightPoint(const Vertex3D &position, const Color &ambient, const Color &diffuse, const Color &specular);
     static LightSpot* CreateLightSpot(const Vertex3D &position, const Color &ambient, const Color &diffuse, const Color &specular);
+    static Swarm* CreateSwarm(const Vertex3D &position, const Vertex3D &size);
     static ParticleEmitter* CreateParticleEmitter(const Vertex3D &position, const Color &from, const Color &to);
     static Projectile* CreateProjectile(const std::string &file, const Vertex3D &position);
     static TextWriter* CreateTextWriter(const std::string& fontFile);

@@ -299,6 +299,8 @@ public:
     void drawOutlineSubmeshBatch(Object3D* obj, const std::string& submeshName, float r, float g, float b, float a, float thickness) const;
     void flushOutlines() const;
     [[nodiscard]] Vertex3D getSubmeshCenter(Object3D* obj, const std::string& submeshName) const;
+    // Size (x, y, z = width, height, depth) of a submesh's world AABB; zero if the submesh is unknown.
+    [[nodiscard]] Vertex3D getSubmeshSize(Object3D* obj, const std::string& submeshName) const;
     // Highest point of a submesh, in world space, lying over its upper surface.
     // Y = top of the submesh's world AABB. XZ = the AABB centre when it is over the surface, otherwise (concave
     // footprints: L, U, T...) the centroid of the nearest surface triangle.
@@ -308,6 +310,13 @@ public:
     // position if the submesh is unknown.
     [[nodiscard]] Vertex3D getSubmeshTop(Object3D* obj, const std::string& submeshName,
                                          float minHeightFraction = 0.5f, float minUpFacing = 0.5f) const;
+    // Path over the flat roof of a submesh from (fromX, fromZ) to the reachable roof point closest (XZ) to (targetX, targetZ). Roof =
+    // up-facing triangles within heightTol of the submesh's maximum height, rasterised and eroded by `inset` from the edge; concave roofs
+    // are walked around, never crossed. Waypoints exclude the start, are simplified (straight and walkable between consecutive ones) and
+    // carry the roof height in y. Empty when already at the best point or the roof can't be rasterised.
+    [[nodiscard]] std::vector<Vertex3D> getSubmeshRoofPath(Object3D* obj, const std::string& submeshName, float fromX, float fromZ,
+                                                           float targetX, float targetZ, float inset = 0.8f, float heightTol = 1.0f,
+                                                           float minUpFacing = 0.7f) const;
     void drawGroundDecal(Object3D* obj, const std::string& texturePath, float r, float g, float b, float a, float radius) const;
     void drawGroundDecalToFB(Object3D* obj, const std::string& texturePath, float r, float g, float b, float a, float radius, const std::string& fb) const;
     void drawAxisQuad(Object3D* obj, float r, float g, float b, float a, float halfSize, ShaderOGLAxisQuad::Axis axis = ShaderOGLAxisQuad::AXIS_Y) const;

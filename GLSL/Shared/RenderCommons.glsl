@@ -232,6 +232,16 @@ vec3 CalcSpotLight(SpotLight light, vec3 normal, vec3 fragPos, vec3 viewDir,
 int lightIndex, vec2 texCoords, float specIntensity)
 {
     vec3 lightDir = normalize(light.position.xyz - fragPos);
+
+    // Fuera del cono el foco no aporta nada (ambient, diffuse y specular se multiplican por intensity = 0): salir antes de
+    // las lecturas de textura y del PCF de sombras, que son lo caro. Mismo resultado que antes.
+    float theta = dot(lightDir, normalize(-light.direction.xyz));
+    float epsilon = light.cutOff - light.outerCutOff;
+    float intensity = clamp((theta - light.outerCutOff) / epsilon, 0.0, 1.0);
+    if (intensity <= 0.0 && !debugShadowMapping) {
+        return vec3(0.0);
+    }
+
     float diff = max(dot(normal, lightDir), 0.0);
     vec3 reflectDir = reflect(-lightDir, normal);
     float spec = pow(max(dot(viewDir, reflectDir), 0.0), material.shininess);
@@ -239,10 +249,6 @@ int lightIndex, vec2 texCoords, float specIntensity)
     float distance = length(light.position.xyz - fragPos);
     float attenuation = 1.0 / (light.constant + light.linear * distance +
     light.quadratic * (distance * distance));
-
-    float theta = dot(lightDir, normalize(-light.direction.xyz));
-    float epsilon = light.cutOff - light.outerCutOff;
-    float intensity = clamp((theta - light.outerCutOff) / epsilon, 0.0, 1.0);
 
     vec3 ambient = light.ambient.xyz * vec3(texture(material.diffuse, texCoords));
     vec3 diffuse = light.diffuse.xyz * diff * specIntensity * vec3(texture(material.diffuse, texCoords));

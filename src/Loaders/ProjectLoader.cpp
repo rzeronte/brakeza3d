@@ -165,6 +165,24 @@ void ProjectLoader::LoadProject(const FilePath::ProjectFile &filename)
         Components::get()->Collisions()->setGravity(gravity);
     }
 
+    // EDITOR CAMERA SETUP (sensibilidad del ratón y velocidades de teclado)
+    if (const cJSON *camJSON = cJSON_GetObjectItemCaseSensitive(contentJSON, "camera"); camJSON != nullptr) {
+        auto readF = [camJSON](const char *key, float &dst) {
+            const cJSON *it = cJSON_GetObjectItemCaseSensitive(camJSON, key);
+            if (cJSON_IsNumber(it)) dst = (float) it->valuedouble;
+        };
+        auto *cfg = Config::get();
+        readF("mouse_sensitivity",        cfg->MOUSE_SENSITIVITY);
+        readF("mouse_pitch_ratio",        cfg->MOUSE_PITCH_RATIO);
+        readF("mouse_pan_sensitivity",    cfg->MOUSE_PAN_SENSITIVITY);
+        readF("mouse_pan_vertical_ratio", cfg->MOUSE_PAN_VERTICAL_RATIO);
+        readF("walking_speed",            cfg->WALKING_SPEED);
+        readF("strafe_speed",             cfg->STRAFE_SPEED);
+        readF("vertical_speed",           cfg->VERTICAL_SPEED);
+        const cJSON *z = cJSON_GetObjectItemCaseSensitive(camJSON, "zoom_to_cursor");
+        if (cJSON_IsBool(z)) cfg->ZOOM_TO_CURSOR = cJSON_IsTrue(z);
+    }
+
     // volumes
     if (cJSON_GetObjectItemCaseSensitive(contentJSON, "sound") != nullptr) {
         auto soundJSON = cJSON_GetObjectItemCaseSensitive(contentJSON, "sound");
@@ -317,6 +335,21 @@ void ProjectLoader::SaveProject(const FilePath::ProjectFile &filename)
     cJSON_AddNumberToObject(soundJSON, "volume_fx", Config::get()->SOUND_VOLUME_FX);
     cJSON_AddNumberToObject(soundJSON, "volume_music", Config::get()->SOUND_VOLUME_MUSIC);
     cJSON_AddItemToObject(root, "sound", soundJSON);
+
+    // editor camera setup
+    {
+        auto *cfg = Config::get();
+        cJSON *camJSON = cJSON_CreateObject();
+        cJSON_AddNumberToObject(camJSON, "mouse_sensitivity",        cfg->MOUSE_SENSITIVITY);
+        cJSON_AddNumberToObject(camJSON, "mouse_pitch_ratio",        cfg->MOUSE_PITCH_RATIO);
+        cJSON_AddNumberToObject(camJSON, "mouse_pan_sensitivity",    cfg->MOUSE_PAN_SENSITIVITY);
+        cJSON_AddNumberToObject(camJSON, "mouse_pan_vertical_ratio", cfg->MOUSE_PAN_VERTICAL_RATIO);
+        cJSON_AddNumberToObject(camJSON, "walking_speed",            cfg->WALKING_SPEED);
+        cJSON_AddNumberToObject(camJSON, "strafe_speed",             cfg->STRAFE_SPEED);
+        cJSON_AddNumberToObject(camJSON, "vertical_speed",           cfg->VERTICAL_SPEED);
+        cJSON_AddBoolToObject(camJSON,   "zoom_to_cursor",           cfg->ZOOM_TO_CURSOR);
+        cJSON_AddItemToObject(root, "camera", camJSON);
+    }
 
     // render resolution
     auto window = Components::get()->Window();

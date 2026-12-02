@@ -74,6 +74,11 @@ protected:
     bool selectable = true;
     bool highlighted = false;
     Color highlightColor;
+    // Flash: tinte translúcido de TODO el objeto (como el de los edificios seleccionados), pensado para confirmar órdenes (parpadeo rojo).
+    // Lo dibujan Mesh3D::onUpdate y Mesh3DAnimation::onUpdate (con la pose horneada) sobre la capa foreground; lo enciende/apaga Lua.
+    bool flashed = false;
+    Color flashColor;
+    float flashAlpha = 0.0f;
 
     Vertex3D position = Vertex3D(1, 1, 1);
     Vertex3D drawOffset = Vertex3D::zero();
@@ -178,6 +183,9 @@ public:
     [[nodiscard]] Color getHighlightColor() const                       { return highlightColor; }
     void setHighlight(float r, float g, float b, float a)               { highlighted = true; highlightColor = Color(r, g, b, a); }
     void clearHighlight()                                               { highlighted = false; }
+    void setFlash(float r, float g, float b, float a)                   { flashed = true; flashColor = Color(r, g, b, 1.0f); flashAlpha = a; }
+    void clearFlash()                                                   { flashed = false; }
+    [[nodiscard]] bool isFlashed() const                                { return flashed; }
     [[nodiscard]] bool isEnableLights() const                           { return enableLights; }
     [[nodiscard]] bool isBelongToScene() const                          { return belongToScene; }
     [[nodiscard]] bool isMultiScene() const                             { return multiScene; }

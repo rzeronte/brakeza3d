@@ -335,6 +335,17 @@ void Mesh3DAnimation::onUpdate()
         render->InvalidateRenderStateCache();
     }
 
+    // Flash (setFlash): tinte translúcido de todo el cuerpo con la pose horneada (feedbackBuffer, igual que el outline). NeedsBakedPose() lo cubre.
+    if (flashed) {
+        auto *shaderColor = render->getShaders()->shaderOGLColor;
+        const GLuint fgFbo = window->getForegroundFramebuffer();
+        for (const auto &mm : getMeshData()) {
+            shaderColor->RenderTint(getModelMatrix(), mm.feedbackBuffer, mm.uvBuffer, mm.feedbackNormalBuffer,
+                                    static_cast<int>(mm.vertices.size()), flashColor, flashAlpha, fgFbo, 0, 0);
+        }
+        render->InvalidateRenderStateCache();
+    }
+
     GLuint fbo =  Config::get()->ENABLE_LIGHTS ? window->getGBuffer().FBO : window->getSceneFramebuffer();
 
     if (Config::get()->TRIANGLE_MODE_TEXTURIZED) {
@@ -419,6 +430,7 @@ bool Mesh3DAnimation::NeedsBakedPose() const
     if (!customShaders.empty()) return true;
     if (isGUISelected()) return true;
     if (Components::get()->Render()->getLastRightClickedObject() == this) return true;
+    if (flashed) return true;   // el tinte del flash usa la pose horneada
     return false;
 }
 

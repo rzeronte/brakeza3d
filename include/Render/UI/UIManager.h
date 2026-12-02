@@ -426,12 +426,19 @@ public:
     // dt = frame delta time in seconds (used for delay + fade-in).
     void flushTooltip(float dt = 0.0f);
 
+    // Fuente de los tooltips de TEXTO PLANO (los de widget llevan la suya). Vacia = la fuente por defecto del motor. La fija el proyecto
+    // (render:setUITooltipFont desde Lua): una fuente con minusculas hace que "Droga" se vea "Droga" y no "DROGA".
+    void setTooltipFont(const std::string& fontPath) { tooltipFont = fontPath; }
+
     std::unordered_map<std::string, UIWidget>& getWidgets() { return widgets; }
     const std::string& getWidgetsDir() const { return widgetsDir; }
     const std::string& getHoveredCursorName() const { return hoveredCursorName; }
     // true if the mouse was over a "scroll" viewport in the last ~0.1 s: gameplay code (e.g. the RTS
     // camera zoom) should ignore the mouse wheel then, since the UI is using it.
     bool isScrollHovered() const;
+    // Scroll position of a "scroll" element (widgetRef = the widget it shows, as in its JSON; elementId = its id) as 0..1 of the
+    // scrollable range, from the last render. -1 when it is not scrolling (content fits, or never drawn). Lua: render:getScrollPercent.
+    float getScrollPercent(const std::string& widgetRef, const std::string& elementId) const;
     static UIElementData solTableToElementData(sol::table t);
 
     // Editor debug: when set, every render of that widget (top-level or nested
@@ -448,6 +455,7 @@ private:
     TextWriter* tw{nullptr};
     TextWriter* defaultTw{nullptr};                               // engine default writer (render->getTextWriter())
     std::unordered_map<std::string, TextWriter*> fontWriters;     // font path → writer with its own glyph atlas (lives for the whole process)
+    std::string tooltipFont;                                      // font of plain-text tooltips ("" = engine default)
     TextWriter* writerForFont(const std::string& fontPath);
     std::string widgetsDir;
     std::vector<std::string> loadedDirs;
@@ -479,7 +487,7 @@ private:
     float textLineHeight(float scale) const;   // one line of the current writer at this scale (window px)
 
     // ── Scroll containers ──────────────────────────────────────────────────
-    struct ScrollState { float offset{0.0f}; float contentH{0.0f}; };
+    struct ScrollState { float offset{0.0f}; float contentH{0.0f}; float viewportH{0.0f}; };
     std::unordered_map<std::string, ScrollState> scrollStates;   // key: widgetRef + "#" + element id
     struct ClipRect { float x{0}, y{0}, w{0}, h{0}; };           // window px
     std::vector<ClipRect> clipStack;                             // active scroll viewports (intersected)
