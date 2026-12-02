@@ -4,10 +4,78 @@
         <title>Brakeza3D Game Engine Blog</title>
         <link>https://brakeza.com/blog</link>
         <description>Brakeza3D Game Engine Blog</description>
-        <lastBuildDate>Tue, 24 Nov 2026 00:00:00 GMT</lastBuildDate>
+        <lastBuildDate>Wed, 02 Dec 2026 00:00:00 GMT</lastBuildDate>
         <docs>https://validator.w3.org/feed/docs/rss2.html</docs>
         <generator>https://github.com/jpmonette/feed</generator>
         <language>en</language>
+        <item>
+            <title><![CDATA[Surviving the Age of AI Slop: how I try to keep Candelabra from becoming generic]]></title>
+            <link>https://brakeza.com/blog/surviving-the-age-of-ai-slop</link>
+            <guid>https://brakeza.com/blog/surviving-the-age-of-ai-slop</guid>
+            <pubDate>Wed, 02 Dec 2026 00:00:00 GMT</pubDate>
+            <description><![CDATA[A solo developer's notes on using AI agents without shipping slop: start from decisions, cut scope, keep the drafts, and review everything. With the ugly early screenshots of Candelabra, including the bigger map I threw away.]]></description>
+            <content:encoded><![CDATA[<p>Every week there is more of it: generic art, generic text, generic games. Plausible on the surface, produced in seconds, and reviewed by nobody. The name that stuck for it is <strong>AI slop</strong>, and as someone who builds a game with AI agents every day, I think about it a lot.</p>
+<p>I use AI agents a lot. I wrote about that in <a class="" href="https://brakeza.com/blog/ai-friendly-game-engine">What You Can Build with Brakeza3D, and Using It with AI Agents</a>, and <a class="" href="https://brakeza.com/blog/making-of-candelabra">Candelabra</a> is built with them every day. So this is not an anti-AI post. It is a set of notes on how I try to keep the result from turning into slop, illustrated with something I rarely show: the ugly early screenshots.</p>
+<h2 class="anchor anchorTargetStickyNavbar_Vzrq" id="slop-is-output-that-nobody-decided">Slop is output that nobody decided<a href="https://brakeza.com/blog/surviving-the-age-of-ai-slop#slop-is-output-that-nobody-decided" class="hash-link" aria-label="Direct link to Slop is output that nobody decided" title="Direct link to Slop is output that nobody decided" translate="no">​</a></h2>
+<p>For me the problem is not that a machine produced something. The problem is that <strong>nobody made a decision about it</strong>. A prompt goes in, a plausible thing comes out, and it ships because it was cheap to produce. The author never asked whether it was the right thing, only whether it was acceptable.</p>
+<p>That gives a practical test. For anything in the game, I should be able to answer <em>why is it like this?</em> with a reason that is mine. If the honest answer is "because the model gave me that", it is slop, even if it looks fine.</p>
+<h2 class="anchor anchorTargetStickyNavbar_Vzrq" id="start-from-a-decision-not-from-a-prompt">Start from a decision, not from a prompt<a href="https://brakeza.com/blog/surviving-the-age-of-ai-slop#start-from-a-decision-not-from-a-prompt" class="hash-link" aria-label="Direct link to Start from a decision, not from a prompt" title="Direct link to Start from a decision, not from a prompt" translate="no">​</a></h2>
+<p>Candelabra did not start with the map you see today. In April I started from a much bigger and harder one: an irregular city split in two by a river, with hills, bridges, ring roads and districts of every shape. It looked great in Blender.</p>
+<p><img decoding="async" loading="lazy" alt="The first map, a river-split city built in Blender" src="https://brakeza.com/assets/images/first-map-blender-bd6eade822fbc47f38fa48d69e7f3235.jpg" width="1401" height="844" class="img_ev3q"></p>
+<p>I even took it into the engine, with its walkable grid and a first HUD of resources and units.</p>
+<p><img decoding="async" loading="lazy" alt="The first map inside the engine, with its walkable grid" src="https://brakeza.com/assets/images/first-map-grid-b094a2c1951c2c397a65335d90c3c9a5.jpg" width="1500" height="798" class="img_ev3q"></p>
+<p>Then reality arrived. A map like that is not one problem, it is a multiplier on every other system: pathfinding grids, fog of war, traffic, civilians, the minimap, where buildings can be bought, how districts are balanced. I realised that the map was <strong>too complex for the game I could actually finish</strong>, so I made a decision that no tool would have made for me: I threw it away and simplified.</p>
+<p>The current map is a clean, almost square city with a few big plazas, radial avenues and clearly separated districts. It is less impressive as a picture and much better as a game.</p>
+<p><img decoding="async" loading="lazy" alt="The simplified map layout, with districts marked by colour" src="https://brakeza.com/assets/images/simplified-map-layout-4af5bd96a769fd77bfa3d64ae7bffe83.png" width="583" height="530" class="img_ev3q"></p>
+<p>An AI agent can build almost any map you describe. Deciding that <em>this</em> map is the wrong one is the part that stays yours.</p>
+<h2 class="anchor anchorTargetStickyNavbar_Vzrq" id="keep-the-drafts">Keep the drafts<a href="https://brakeza.com/blog/surviving-the-age-of-ai-slop#keep-the-drafts" class="hash-link" aria-label="Direct link to Keep the drafts" title="Direct link to Keep the drafts" translate="no">​</a></h2>
+<p>One thing I notice about slop is that it has no history. It appears finished, with no earlier versions, no dead ends and no things that were tried and dropped. Real work leaves a trail, and it is usually ugly.</p>
+<p>This is what the very first prototype looked like: a flat grid with debug text for the HUD, almost nothing to see.</p>
+<p><img decoding="async" loading="lazy" alt="The first prototype: a grid, debug text and a minimap" src="https://brakeza.com/assets/images/first-prototype-grid-93f10d9b4f00c3fdc662416d58c3492c.jpg" width="1500" height="812" class="img_ev3q"></p>
+<p>Early blocks of buildings in Blender, before the city had any style.</p>
+<p><img decoding="async" loading="lazy" alt="Early building blocks in Blender" src="https://brakeza.com/assets/images/early-blocks-e8bd86e54d30c9a074f2573b98264aa8.jpg" width="1136" height="745" class="img_ev3q"></p>
+<p>The first pathfinding tests over the aerial city, with the grid drawn on top.</p>
+<p><img decoding="async" loading="lazy" alt="An early pathfinding grid over the city" src="https://brakeza.com/assets/images/early-pathfinding-12a063d10ca8c020d6769186bbda2e84.jpg" width="855" height="578" class="img_ev3q"></p>
+<p>The first time the city ran inside the editor, and a later version with the first interface panels.</p>
+<p><img decoding="async" loading="lazy" alt="First steps inside the editor" src="https://brakeza.com/assets/images/first-steps-01-bdb4260eda28cc264bc9baf5c66320d9.jpg" width="1500" height="806" class="img_ev3q"></p>
+<p><img decoding="async" loading="lazy" alt="A later build, with units, interface and traffic" src="https://brakeza.com/assets/images/first-steps-02-f2e1b18ca7b5033b459543a0dc87e297.jpg" width="1500" height="793" class="img_ev3q"></p>
+<p>I keep these on purpose. They remind me that the game is the product of many small corrections, and they make it easy to spot when a new idea is only a polished version of a bad one.</p>
+<h2 class="anchor anchorTargetStickyNavbar_Vzrq" id="use-ai-for-breadth-then-choose">Use AI for breadth, then choose<a href="https://brakeza.com/blog/surviving-the-age-of-ai-slop#use-ai-for-breadth-then-choose" class="hash-link" aria-label="Direct link to Use AI for breadth, then choose" title="Direct link to Use AI for breadth, then choose" translate="no">​</a></h2>
+<p>Where AI genuinely helps me is in <strong>exploring</strong>. When I wanted ideas for the main menu, I asked for twenty cinematic frames of the same scene (the crane, the city, different light and camera angles) instead of one. It is far easier to know what you want after seeing twenty things you do not.</p>
+<p><img decoding="async" loading="lazy" alt="A generated contact sheet of twenty camera and lighting ideas for the main menu" src="https://brakeza.com/assets/images/ai-moodboard-dbc16fbf9a56321fd09f6379e9517fb8.jpg" width="1150" height="770" class="img_ev3q"></p>
+<p>The important part is what happens next. A contact sheet like this is <strong>raw material for a decision</strong>: which composition, which mood, what to keep and what to rebuild by hand with the engine's own tools. If you take the first image and call it done, that is the slop. If you use twenty to learn what you like, it is research.</p>
+<h2 class="anchor anchorTargetStickyNavbar_Vzrq" id="build-systems-that-review-for-you">Build systems that review for you<a href="https://brakeza.com/blog/surviving-the-age-of-ai-slop#build-systems-that-review-for-you" class="hash-link" aria-label="Direct link to Build systems that review for you" title="Direct link to Build systems that review for you" translate="no">​</a></h2>
+<p>A second way to avoid slop is to make review cheap, because the more an agent produces, the more you need to look at. Three things help me:</p>
+<ul>
+<li class=""><strong>Text everywhere.</strong> Projects, scenes, quests and dialogue are text files, so every change shows up as a readable diff that I can reject.</li>
+<li class=""><strong>Tests that play the game.</strong> The engine can launch scripted scenarios from the command line, with no human input, and write the results to disk. A change that breaks pathfinding, combat or the economy shows up as a failing scenario, not as a feeling.</li>
+<li class=""><strong>Rules written down next to the code.</strong> If the rules of the game and the architecture are written down, an agent can follow them and I can notice when it does not.</li>
+</ul>
+<p>None of this makes the output good on its own. It makes it <strong>checkable</strong>, and checkable is what separates a draft from slop.</p>
+<p><img decoding="async" loading="lazy" alt="A debug view from the traffic work" src="https://brakeza.com/assets/images/traffic-graph-7af737471081e96fef6f1f50ce13f960.jpg" width="859" height="864" class="img_ev3q"></p>
+<p>Systems like the traffic simulation are a good example. An agent can write the code for lanes and junctions, but the rules (who yields, how a jam forms, what the player should notice) need someone to care about them, and a way to see whether they hold.</p>
+<h2 class="anchor anchorTargetStickyNavbar_Vzrq" id="make-less-finish-it">Make less, finish it<a href="https://brakeza.com/blog/surviving-the-age-of-ai-slop#make-less-finish-it" class="hash-link" aria-label="Direct link to Make less, finish it" title="Direct link to Make less, finish it" translate="no">​</a></h2>
+<p>Cutting the first map is the clearest example of something I now apply everywhere. Generation makes <em>more</em> nearly free: more units, more districts, more quests, more art. When more is free, <strong>less</strong> becomes the craft. Fewer districts that are properly balanced, fewer quests that connect to each other, fewer interiors that are finished.</p>
+<p>The simpler layout is also what let the city grow into the dense, styled one below, because there was room to spend the effort on buildings and streets instead of on the map itself.</p>
+<p><img decoding="async" loading="lazy" alt="The city in Blender some months in, on the simplified map" src="https://brakeza.com/assets/images/first-city-blender-9b01ce5cd9af22d9f10da1ecd0ca2a51.jpg" width="1500" height="672" class="img_ev3q"></p>
+<h2 class="anchor anchorTargetStickyNavbar_Vzrq" id="my-checklist">My checklist<a href="https://brakeza.com/blog/surviving-the-age-of-ai-slop#my-checklist" class="hash-link" aria-label="Direct link to My checklist" title="Direct link to My checklist" translate="no">​</a></h2>
+<p>If you build with AI and do not want to ship slop, this is the list I keep next to the editor:</p>
+<ol>
+<li class=""><strong>Can I explain why it is like this?</strong> If the only reason is "the model proposed it", I do not ship it yet.</li>
+<li class=""><strong>Did I look at it, in the game?</strong> Not in the diff, not in the chat: running.</li>
+<li class=""><strong>Can I throw it away?</strong> Dropping the first map was the right call, and nobody else was going to make it.</li>
+<li class=""><strong>Is it consistent with the rest?</strong> Slop is often fine alone and wrong in context.</li>
+<li class=""><strong>Is there a trail?</strong> Earlier versions, notes, tests. If there is none, nobody is really in charge.</li>
+</ol>
+<p><img decoding="async" loading="lazy" alt="The Brakeza3D editor in an older build, before most of the current tooling" src="https://brakeza.com/assets/images/old-editor-6ba5264dba907bd25e2990d6ebfb003b.jpg" width="1500" height="806" class="img_ev3q"></p>
+<p>The tools will keep getting faster, and the amount of generic content around us will keep growing. What I find reassuring is that the thing that makes a project feel alive has not changed: somebody cared enough to decide, to cut and to finish it. That part, for now, is still ours.</p>
+<p>If you want to see where Candelabra is today, the <a class="" href="https://brakeza.com/blog/making-of-candelabra">making-of</a> has recent screenshots, and everything here runs on the open source <a href="https://github.com/rzeronte/brakeza3d" target="_blank" rel="noopener noreferrer" class="">Brakeza3D</a> engine.</p>]]></content:encoded>
+            <category>Brakeza3D</category>
+            <category>Candelabra</category>
+            <category>AI</category>
+            <category>Gamedev</category>
+            <category>Community</category>
+        </item>
         <item>
             <title><![CDATA[Project DarkHeaZ Is Back: Rebuilding an Old Shooter on Brakeza3D 0.26.10]]></title>
             <link>https://brakeza.com/blog/darkheaz-back-on-0-26-10</link>
