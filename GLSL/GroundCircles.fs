@@ -21,10 +21,13 @@ uniform bool      uFilled;
 
 void main()
 {
-    // Igual que GroundCircle.fs: si algo de la escena por encima del plano del círculo lo tapa, no se pinta
+    // Igual que GroundCircle.fs: si algo de la escena por encima del plano del círculo lo tapa, no se pinta.
+    // No hay test de profundidad (GL_DEPTH_TEST apagado): la oclusión sale de la posición del G-Buffer. El aro de selección
+    // usa un margen corto (pies, pantorrillas y muebles bajos lo tapan); la sombra blob mantiene el margen de 2.0 para no cortarse.
     vec2 screenUV = gl_FragCoord.xy / screenSize;
     vec3 fragPos  = texture(gPosition, screenUV).rgb;
-    if (dot(fragPos, fragPos) > 0.001 && fragPos.y > vWorldY + 2.0) {
+    float occludeMargin = uFilled ? 2.0 : 0.45;
+    if (dot(fragPos, fragPos) > 0.001 && fragPos.y > vWorldY + occludeMargin) {
         discard;
     }
 

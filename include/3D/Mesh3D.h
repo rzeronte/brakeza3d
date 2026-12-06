@@ -239,7 +239,8 @@ public:
     [[nodiscard]] bool isEmissionEnabled() const                                  { return emissionEnabled; }
     void setEmissionEnabled(bool value)                                           { emissionEnabled = value; }
     [[nodiscard]] float getEmissionIntensity() const                              { return emissionIntensity; }
-    void setEmissionIntensity(float value)                                        { emissionIntensity = std::clamp(value, 0.0f, 1.0f); }
+    // 0..1 = emision normal; 1..2 = ademas destello hacia blanco de (valor-1) (GBuffer.fs), p. ej. al recibir un golpe
+    void setEmissionIntensity(float value)                                        { emissionIntensity = std::clamp(value, 0.0f, 2.0f); }
     [[nodiscard]] const std::set<int> &getEmissiveMaterials() const               { return emissiveMaterials; }
     // true si la submesh con ese materialIndex emite (con la emision del mesh activa)
     [[nodiscard]] bool isMaterialEmissive(int materialIndex) const                { return emissiveMaterials.empty() || emissiveMaterials.count(materialIndex) > 0; }

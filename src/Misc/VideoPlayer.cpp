@@ -53,6 +53,9 @@ VideoPlayer::VideoPlayer(const std::string &filename)
 
     videoCtx = avcodec_alloc_context3(vc);
     avcodec_parameters_to_context(videoCtx, vst->codecpar);
+    // Por defecto ffmpeg decodifica con 1 solo hilo: un H.264 1080p se queda corto en CPUs modestas.
+    videoCtx->thread_count = 0;   // 0 = automatico (segun nucleos)
+    videoCtx->thread_type  = FF_THREAD_FRAME | FF_THREAD_SLICE;
     if (avcodec_open2(videoCtx, vc, nullptr) < 0) {
         LOG_ERROR("VideoPlayer: cannot open video codec");
         return;

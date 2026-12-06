@@ -41,7 +41,7 @@ cJSON* Mesh3DSerializer::JsonByObject(Object3D *o)
     }
     cJSON_AddBoolToObject(root, "emissionEnabled", mesh->isEmissionEnabled());
     cJSON_AddBoolToObject(root, "mipmaps", mesh->isMipmaps());
-    cJSON_AddNumberToObject(root, "emissionIntensity", mesh->getEmissionIntensity());
+    cJSON_AddNumberToObject(root, "emissionIntensity", std::min(mesh->getEmissionIntensity(), 1.0f));   // >1 = destello transitorio, no se guarda
     if (mesh->hasEmissiveMaterials()) {
         cJSON *mats = cJSON_CreateArray();
         for (int idx : mesh->getEmissiveMaterials()) cJSON_AddItemToArray(mats, cJSON_CreateNumber(idx));
@@ -261,7 +261,7 @@ Mesh3D* Mesh3DSerializer::CloneMesh3D(Mesh3D* src)
     dst->setInstanceMaxDistance(src->getInstanceMaxDistance());
     if (!src->getInstancesFile().empty()) dst->setInstancesFile(src->getInstancesFile());
     dst->setEmissionEnabled(src->isEmissionEnabled());
-    dst->setEmissionIntensity(src->getEmissionIntensity());
+    dst->setEmissionIntensity(std::min(src->getEmissionIntensity(), 1.0f));
     for (int idx : src->getEmissiveMaterials()) dst->setMaterialEmissive(idx, true);
 
     Brakeza::get()->PoolCompute().enqueueWithMainThreadCallback(

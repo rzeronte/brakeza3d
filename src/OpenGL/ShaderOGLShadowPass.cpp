@@ -76,6 +76,9 @@ void ShaderOGLShadowPass::PrepareMainThread()
     glBindVertexArray(VertexArrayID);
     glGenBuffers(1, &instanceModelBuffer);
     glBindBuffer(GL_ARRAY_BUFFER, instanceModelBuffer);
+    // Memoria inicial: los atributos 3-6 quedan habilitados en el VAO; sin store el driver de Intel desreferencia NULL en el primer draw.
+    const glm::mat4 identityModel(1.0f);
+    glBufferData(GL_ARRAY_BUFFER, sizeof(identityModel), &identityModel, GL_DYNAMIC_DRAW);
     for (int i = 0; i < 4; i++) {
         glEnableVertexAttribArray(3 + i);
         glVertexAttribPointer(3 + i, 4, GL_FLOAT, GL_FALSE, sizeof(glm::mat4),

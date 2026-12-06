@@ -39,6 +39,9 @@ void ShaderOGLColor::PrepareMainThread()
     // respecifica el contenido en cada batch.
     glGenBuffers(1, &instanceModelBuffer);
     glBindBuffer(GL_ARRAY_BUFFER, instanceModelBuffer);
+    // Memoria inicial: los atributos 3-6 quedan habilitados en el VAO; sin store el driver de Intel desreferencia NULL en el primer draw.
+    const glm::mat4 identityModel(1.0f);
+    glBufferData(GL_ARRAY_BUFFER, sizeof(identityModel), &identityModel, GL_DYNAMIC_DRAW);
     for (int i = 0; i < 4; i++) {
         glEnableVertexAttribArray(3 + i);
         glVertexAttribPointer(3 + i, 4, GL_FLOAT, GL_FALSE, sizeof(glm::mat4),
@@ -49,6 +52,8 @@ void ShaderOGLColor::PrepareMainThread()
     // attribute 7 (vec3 aInstanceColor) -- color de picking por instancia.
     glGenBuffers(1, &instanceColorBuffer);
     glBindBuffer(GL_ARRAY_BUFFER, instanceColorBuffer);
+    const glm::vec3 whiteColor(1.0f);
+    glBufferData(GL_ARRAY_BUFFER, sizeof(whiteColor), &whiteColor, GL_DYNAMIC_DRAW);
     glEnableVertexAttribArray(7);
     glVertexAttribPointer(7, 3, GL_FLOAT, GL_FALSE, sizeof(glm::vec3), (void*)0);
     glVertexAttribDivisor(7, 1);

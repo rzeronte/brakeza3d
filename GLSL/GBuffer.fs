@@ -21,7 +21,7 @@ in vec2 TexCoords;
 
 uniform sampler2D texture_diffuse;
 uniform sampler2D texture_specular;
-uniform float emission;   // 0..1, Mesh3D::emissionIntensity (0 si la emisión está desactivada)
+uniform float emission;   // 0..1 emisión; 1..2 = emisión 1 + destello hacia blanco de (emission-1) (Mesh3D::emissionIntensity; 0 si está desactivada)
 
 void main()
 {
@@ -39,5 +39,8 @@ void main()
     gAlbedoSpec.a = 1.0; //texture(texture_specular, TexCoords).r;
 
     // Emisión sobre el diffuse: rgb = color emitido, a = intensidad (LightingPass.fs hace el mix)
-    gEmission = vec4(diffuse, emission);
+    // Destello (valores > 1): el color emitido se aclara hacia blanco y la mezcla sube al menos hasta esa cantidad.
+    float flash = clamp(emission - 1.0, 0.0, 1.0);
+    float emi   = min(emission, 1.0);
+    gEmission = vec4(mix(diffuse, vec3(1.0), flash), max(emi, flash));
 }

@@ -11,6 +11,7 @@
 
 #include "../../include/Render/ProfilerZones.h"
 #include <complex>
+#include <cstdlib>
 #include <set>
 #include <vector>
 #include <unordered_map>
@@ -150,6 +151,10 @@ void ComponentWindow::InitWindow()
     SDL_GL_SetAttribute(SDL_GL_ACCELERATED_VISUAL, 1 );
     SDL_GL_SetAttribute( SDL_GL_CONTEXT_MAJOR_VERSION, 4 );
     SDL_GL_SetAttribute( SDL_GL_CONTEXT_MINOR_VERSION, 3 );
+    // BZ_GL_DEBUG=1: contexto de depuracion (sin el flag, muchos drivers -Intel entre ellos- no emiten mensajes de GL)
+    if (const char* dbgFlag = std::getenv("BZ_GL_DEBUG"); dbgFlag != nullptr && dbgFlag[0] == '1') {
+        SDL_GL_SetAttribute(SDL_GL_CONTEXT_FLAGS, SDL_GL_CONTEXT_DEBUG_FLAG);
+    }
 
     window = SDL_CreateWindow(
         SETUP->ENGINE_TITLE.c_str(),
@@ -170,6 +175,12 @@ void ComponentWindow::InitWindow()
     }
 
     context = SDL_GL_CreateContext(window);
+    if (context == nullptr) {
+        LOG_ERROR("[Window] OpenGL 4.3 core context could not be created: %s", SDL_GetError());
+        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Brakeza3D",
+            "Could not create an OpenGL 4.3 context.\nUpdate your graphics driver (or run the game on the dedicated GPU).", window);
+        exit(-1);
+    }
     SDL_GL_MakeCurrent(window, context);
 
     // Antes: SDL_CreateRenderer(window, ...) -> en Windows elige Direct3D y deja un dispositivo y un
@@ -195,7 +206,29 @@ void ComponentWindow::InitWindow()
 
 
     ResetOpenGLSettings();
-    glewInit();
+    // Contexto core: sin glewExperimental GLEW consulta glGetString(GL_EXTENSIONS) (invalido en core) y
+    // deja punteros de funcion a nulo en algunos drivers (Intel) -> llamada a la direccion 0.
+    glewExperimental = GL_TRUE;
+    const GLenum glewStatus = glewInit();
+    glGetError();   // glewInit deja un GL_INVALID_ENUM residual en contexto core
+    LOG_MESSAGE("[Window] OpenGL %s | %s | %s", reinterpret_cast<const char*>(glGetString(GL_VERSION)), reinterpret_cast<const char*>(glGetString(GL_RENDERER)), reinterpret_cast<const char*>(glGetString(GL_VENDOR)));
+    // Diagnostico: con la variable de entorno BZ_GL_DEBUG=1 el driver informa de errores/avisos GL por el log
+    // (util para localizar fallos propios de un driver concreto, p. ej. Intel).
+    if (const char* dbg = std::getenv("BZ_GL_DEBUG"); dbg != nullptr && dbg[0] == '1' && GLEW_VERSION_4_3) {
+        glEnable(GL_DEBUG_OUTPUT);
+        glEnable(GL_DEBUG_OUTPUT_SYNCHRONOUS);
+        glDebugMessageCallback([](GLenum source, GLenum type, GLuint id, GLenum severity, GLsizei, const GLchar* message, const void*) {
+            if (severity == GL_DEBUG_SEVERITY_NOTIFICATION) return;
+            LOG_MESSAGE("[GL] src=0x%x type=0x%x id=%u sev=0x%x: %s", source, type, id, severity, message);
+        }, nullptr);
+        LOG_MESSAGE("[Window] GL debug output enabled (BZ_GL_DEBUG=1)");
+    }
+    if (glewStatus != GLEW_OK || !GLEW_VERSION_4_3) {
+        LOG_ERROR("[Window] GLEW init failed or OpenGL 4.3 not available (%s)", reinterpret_cast<const char*>(glewGetErrorString(glewStatus)));
+        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Brakeza3D",
+            "OpenGL 4.3 is required but not available on this GPU/driver.\nUpdate your graphics driver (or run the game on the dedicated GPU).", window);
+        exit(-1);
+    }
     BZ_GPU_CONTEXT();
     // Antes forzaba vsync ON a fuego (SDL_GL_SetSwapInterval(1)) ignorando Config::V_SYNC -- si
     // un proyecto se guardaba con V_SYNC=false, al reabrirlo el estado REAL de OpenGL seguía en

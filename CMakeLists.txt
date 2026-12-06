@@ -200,7 +200,6 @@ add_executable(Brakeza3D
         src/Misc/TextureAtlas.cpp include/Misc/TextureAtlas.h
         src/Render/GlyphAtlas.cpp include/Render/GlyphAtlas.h
         src/Misc/TexturePackage.cpp include/Misc/TexturePackage.h
-        src/Misc/TileManager.cpp include/Misc/TileManager.h
         src/Misc/Timer.cpp include/Misc/Timer.h
         src/Misc/AssetPaths.cpp include/Misc/AssetPaths.h
         src/Misc/Tools.cpp include/Misc/Tools.h
