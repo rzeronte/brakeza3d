@@ -47,6 +47,8 @@ These shaders handle the rendering of 3D objects in the scene.
 | **Line3D** | `Line3D.vs` / `Line3D.fs` | Draws 3D lines in world space (used for debugging) |
 | **Grid** | `Grid.vs` / `Grid.fs` | Renders the editor grid |
 | **Particle** | `Particle.vs` / `Particle.fs` | Renders particles for `ParticleEmitter` objects |
+| **ParticleGPU** | `ParticleGPU.vs` / `ParticleGPU.fs` | Renders the particles of emitters running in GPU mode (instanced billboards read from the compute shader's buffer) |
+| **ParticleGPU (compute)** | `ParticleGPU.cs` | Compute shader that spawns and simulates all the particles of a GPU-mode emitter (shapes, spiral, vortex, rotation, alpha) |
 
 ## Shadow Shaders
 ---

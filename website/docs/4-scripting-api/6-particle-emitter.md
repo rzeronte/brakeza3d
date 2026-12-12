@@ -101,6 +101,8 @@ dynamic adjustment of particle effects at runtime through LUA scripts.
 | getTexture()                  | Returns the file path of the texture currently used by the particle emitter                         |
 | setGPUMode(bool)              | Switches the emitter between CPU mode (default) and GPU mode (compute shader simulation)            |
 | isGPUMode()                   | Returns true if the emitter is running in GPU mode                                                  |
+| ParticleEmitter.setForceGPU(bool) | Global switch (static call, no emitter needed): every emitter simulates on the GPU, whatever its own `gpuMode` |
+| ParticleEmitter.isForceGPU()  | Returns true if the global GPU switch is on                                                         |
 
 ## GPU Mode
 ---
@@ -108,7 +110,15 @@ dynamic adjustment of particle effects at runtime through LUA scripts.
 ParticleEmitter supports two simulation modes:
 
 - **CPU mode** (default): Particles are simulated on the CPU each frame and uploaded to the GPU for rendering. Supports up to 512 particles per emitter.
-- **GPU mode**: Particle simulation runs entirely on the GPU via an OpenGL compute shader. Supports up to 1024 particles per emitter with lower CPU overhead, ideal for dense effects like smoke, fire, or explosions.
+- **GPU mode**: Both spawning and simulation run entirely on the GPU in an OpenGL compute shader (`GLSL/ParticleGPU.cs`); the CPU only decides how many particles are born each frame and passes the parameters. Supports up to 1024 particles per emitter with very low CPU overhead, ideal for dense effects like smoke, fire, or explosions. Particles are not sorted by camera distance in this mode (the CPU mode sorts them back to front), so overlapping semi-transparent particles can blend slightly differently.
+
+The compute shader implements the same features as the CPU path:
+
+- **Emission shapes**: point, box, sphere, cone, cylinder, torus and mesh surface (`SHAPE_*`), emitting along the axis or outward from the shape.
+- **Spiral and vortex**: `SPIRAL_*` launch velocity (arms, spin) and `SWIRL_*` rotation/pull around the emitter axis.
+- **Rotation**: per-particle start angle, spin speed and direction (`ROTATION_*`). Flutter of flat particles (`FLUTTER_*`) is computed by the particle vertex shader from that angle.
+- **Alpha**: random birth alpha in `[MIN_ALPHA, MAX_ALPHA]`, faded out over the particle life.
+- Gravity, direction noise (speed-preserving), deceleration, size scale and size over life.
 
 GPU mode can be enabled from the editor inspector, the scene JSON (`"gpuMode": true`), or via Lua:
 
@@ -128,4 +138,11 @@ compute shaders, the emitter will silently fall back to no output — use CPU mo
 :::
 
 Both modes share the same `ParticlesContext` parameters and color interpolation (`colorFrom` → `colorTo`).
+
+To run every emitter of a game on the GPU without editing each one, use the global switch:
+
+```lua
+-- All emitters simulate on the GPU, even those with gpuMode = false
+ParticleEmitter.setForceGPU(true)
+```
 The visual result is equivalent; GPU mode simply offloads the simulation work to the graphics card.
