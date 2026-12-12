@@ -149,6 +149,40 @@ to get the object with the full animation API.
 | `isAnimationEnds()` | - | bool | Returns true if the current animation has finished |
 | `setLoop()` | `bool loop` | void | Enables or disables animation looping |
 | `isLoop()` | - | bool | Returns whether the animation loops |
+| `setAnimLODMode()` | `int mode` | void | Animation LOD for this object: `0` = Auto (follow the global settings), `1` = always full rate |
+| `getAnimLODMode()` | - | int | Current LOD mode of the object |
+| `getAnimLODTier()` | - | int | Tier of the last frame: `0` full, `1` mid, `2` far, `3` disabled |
+| `getAnimLODPixels()` | - | float | Projected size of the object (pixels of the render resolution) in the last frame |
+
+### Animation LOD
+
+Animated meshes that are small on screen can recalculate their pose (bone hierarchy and matrices) fewer times per second. The
+animation clock is **not** touched (it keeps running every frame, so `isAnimationEnds()` and events stay exact); only the last pose
+is reused between two evaluations. The decision uses the projected size of the object, so it works the same with a top-down camera,
+third person or zoom. It is **off by default**: without touching anything the engine behaves as always.
+
+| Projected size | Pose evaluated |
+|----------------|----------------|
+| `>= fullDetailPx` | every frame |
+| between `farPx` and `fullDetailPx` | `midHz` times per second |
+| `< farPx` | `farHz` times per second |
+
+Global settings: menu **Render > Animation LOD**, the `animationLOD` block of the project JSON, or the `AnimationLOD` Lua table:
+
+```lua
+AnimationLOD.configure{ enabled = true, fullDetailPx = 140, farPx = 50, midHz = 30, farHz = 12 }
+AnimationLOD.setEnabled(false)
+print(AnimationLOD.isEnabled())
+local s = AnimationLOD.stats()      -- poses of the last frame: s.full, s.mid, s.far, s.forced, s.evaluated, s.held
+
+-- a main character or a cinematic object always at full rate
+local m = Brakeza:getMesh3DAnimationByName("hero")
+m:setAnimLODMode(1)
+```
+
+```json
+"animationLOD": { "enabled": true, "fullDetailPx": 140, "farPx": 50, "midHz": 30, "farHz": 12 }
+```
 
 ### Change Current Animation
 

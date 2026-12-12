@@ -91,6 +91,27 @@ As we will see later, objects in **Brakeza3D** can be manipulated through script
 
 Multiple scripts can be attached to a single object, and objects can also be controlled from generic or scene-level scripts.
 
+### Script tick rate
+
+By default the `onUpdate` / `postUpdate` of an object's scripts run every frame. With many objects you can run them less often:
+
+```lua
+obj:setScriptTickRate(15)               -- all the scripts of the object run 15 times per second
+obj:setScriptTickRate(30, "MyScript")   -- only the script named "MyScript"
+obj:setScriptTickRate(0)                -- every frame again (default)
+print(obj:getScriptTickRate())          -- current rate (0 = every frame)
+```
+
+| Method | Return | Description |
+|--------|--------|-------------|
+| `setScriptTickRate(hz: int [, scriptName: string])` | void | Runs the object's scripts `hz` times per second (`0` = every frame). Without a name it applies to all the scripts of the object |
+| `getScriptTickRate([scriptName: string])` | int | Current rate of the script (`0` = every frame) |
+
+- Inside a throttled script `Brakeza:getDeltaTime()` returns the time elapsed since **that script's** previous run, so movement code keeps the same speed.
+- Calling it again with the same value costs nothing, so it can be called every frame (for example to change the rate with the distance to the camera).
+- The first run phase is randomised: many objects switched at the same frame do not all run together, which spreads the load instead of creating frame spikes.
+- It only affects scripts already attached to the object, not those still loading asynchronously.
+
 
 
 ## Derived objects from Object3D
