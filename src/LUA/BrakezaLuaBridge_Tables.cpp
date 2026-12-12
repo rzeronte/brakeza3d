@@ -107,7 +107,13 @@ void LUAIntegrationTables(sol::state &lua)
         sol::table gpu = lua.create_table();
         for (auto& [name, m] : Profiler::get()->getGpuMeasures()) gpu[name] = m.lastGpuMs;
         sol::table scripts = lua.create_table();   // "[G] Nombre_update", "[O] objeto/script_update"...
-        for (auto& [name, m] : Profiler::get()->getScriptMeasures()) scripts[name] = m.diffTime;
+        // Las claves de objetos ya eliminados conservan su ultimo diffTime en el mapa: sin este filtro el consumidor las sumaba
+        // en cada frame (62 nubes de humo muertas daban "9 ms" de RTSSmokeZone cuando su coste real era ~0,5 ms; 2026-12-11).
+        const double nowT = Profiler::Ticks();
+        for (auto& [name, m] : Profiler::get()->getScriptMeasures()) {
+            if (nowT - m.endTime > 0.5) continue;
+            scripts[name] = m.diffTime;
+        }
         out["cpu"] = cpu;
         out["gpu"] = gpu;
         out["scripts"] = scripts;
