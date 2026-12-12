@@ -352,6 +352,7 @@ add_executable(Brakeza3D
         src/LUA/BrakezaLuaBridge.cpp src/LUA/BrakezaLuaBridge_Basics.cpp src/LUA/BrakezaLuaBridge_Components.cpp
         src/LUA/BrakezaLuaBridge_Brakeza.cpp src/LUA/BrakezaLuaBridge_Meshes.cpp src/LUA/BrakezaLuaBridge_Lights.cpp
         src/LUA/BrakezaLuaBridge_Shaders.cpp src/LUA/BrakezaLuaBridge_Tables.cpp
+        src/LUA/PluginManager.cpp include/LUA/PluginManager.h include/LUA/BrakezaPlugin.h
         include/Threads/ThreadJobMakeRigidBody.h
         src/Loaders/SceneChecker.cpp include/Loaders/SceneChecker.h
         include/OpenGL/ShaderPreProcessor.h
@@ -451,6 +452,18 @@ elseif(CMAKE_BUILD_TYPE STREQUAL "Release")
 endif()
 
 target_compile_definitions(Brakeza3D PRIVATE ENABLE_LOGGING_BUILD)
+
+# Plugins C++ (plugins/): el exe exporta sus simbolos (Lua, sol2, tipos del motor) y genera libBrakeza3D.dll.a, contra la que enlazan
+# las DLL de plugins/bin/ (plugins/build_plugin.ps1). Con ~28k simbolos queda lejos del limite de 65535 exports de PE.
+option(BRAKEZA_PLUGINS "Export engine symbols so C++ plugins (DLLs) can link against the executable" ON)
+if(BRAKEZA_PLUGINS)
+    set_target_properties(Brakeza3D PROPERTIES ENABLE_EXPORTS ON)
+    if(WIN32)
+        # ENABLE_EXPORTS solo pide --out-implib en ejecutables MinGW: sin esto la libreria de importacion lleva unicamente los
+        # simbolos con dllexport (~700) y las DLL no encuentran lua_*; con ello exporta todo el ejecutable (Lua, sol2, motor)
+        target_link_options(Brakeza3D PRIVATE -Wl,--export-all-symbols)
+    endif()
+endif()
 
 target_link_libraries(Brakeza3D
         pthread

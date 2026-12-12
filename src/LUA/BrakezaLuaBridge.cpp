@@ -8,6 +8,7 @@
  * License: GNU General Public License v3.0 (see LICENSE)
  */
 #include "../../include/LUA/BrakezaLuaBridge.h"
+#include "../../include/LUA/PluginManager.h"
 
 void LUAIntegration(sol::state &lua)
 {
@@ -18,4 +19,5 @@ void LUAIntegration(sol::state &lua)
     LUAIntegrationLights(lua);
     LUAIntegrationShaders(lua);
     LUAIntegrationTables(lua);
+    PluginManager::RegisterAll(lua);   // clases C++ de terceros (plugins/bin/*.dll), al final: pueden usar los tipos del motor
 }
