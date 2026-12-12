@@ -22,6 +22,7 @@
 #include "../Render/Color.h"
 #include "../Render/Image.h"
 #include "../OpenGL/ShaderOGLParticles.h"
+#include "../OpenGL/ShaderOGLComputeParticles.h"
 #include "../Render/ParticlesContext.h"
 
 typedef enum {
@@ -64,12 +65,17 @@ class ParticleEmitter : public Object3D
 
     // GPU mode
     bool   gpuMode    = false;
+    static inline bool forceGPU = false;
     // true: se dibuja en el sceneFBO con test de profundidad contra la geometría (el humo queda
     // detrás de los edificios). false: foregroundFBO sin profundidad, siempre por encima de todo.
     bool   depthTest  = false;
     float  gpuTotalTime = 0.0f;
     GLuint particles_state_buffer = 0;
-    std::vector<OCParticle> gpuParticles;
+    int    gpuSpawnHead = 0;            // siguiente hueco del anillo de nacimientos (ver ParticleGPU.cs)
+    // Triángulos de la malla de emisión en la GPU (EmitterShape::MESH en modo GPU)
+    GLuint shapeMeshSSBO = 0;
+    int    shapeMeshTriCount = 0;
+    Mesh3D *shapeMeshUploaded = nullptr;
 
 protected:
     Counter lifeCounter;
@@ -93,7 +99,7 @@ public:
     void DrawPropertiesGUI() override;
     void InitGLBuffers();
     int FindUnusedParticle();
-    int FindUnusedGPUParticle();
+    void UploadShapeMeshGPU();
     void SortParticles();
     void Draw();
     void DrawGPU();
@@ -113,6 +119,9 @@ public:
     void setTexture(Image *texture);
     void setStopAdd(bool stopAdd);
     void setGPUMode(bool enabled);
+    // Todos los emisores simulan en el compute shader aunque su gpuMode sea false (interruptor global; lo usa el RTS: RTSConfig.particlesGPU)
+    static void setForceGPU(bool enabled)                   { forceGPU = enabled; }
+    [[nodiscard]] static bool isForceGPU()                  { return forceGPU; }
 
     void detach(float fadeTime);
     void setFollowTarget(Object3D* target)                  { followTarget = target; }

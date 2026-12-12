@@ -14,41 +14,47 @@
 #include "../Render/ParticlesContext.h"
 #include "../Render/Color.h"
 #include <glm/vec3.hpp>
+#include <glm/mat3x3.hpp>
+#include <glm/mat4x4.hpp>
 
 #define NUM_GPU_PARTICLES 1024
 #define GPU_PARTICLES_WORK_GROUP 64
 
+// Parámetros de un paso de simulación de un emisor (lo que no está en ParticlesContext)
+struct ParticleSimParams {
+    GLuint ssbo = 0;               // estado de las partículas (OCParticle[NUM_GPU_PARTICLES])
+    GLuint meshSSBO = 0;           // triángulos de la malla de emisión (EmitterShape::MESH); 0 = ninguna
+    int    meshTriCount = 0;
+    glm::mat4 meshModel = glm::mat4(1.0f);
+    glm::vec3 origin = glm::vec3(0.0f);
+    glm::vec3 axis = glm::vec3(0.0f, 1.0f, 0.0f);   // eje de emisión, unitario
+    glm::mat3 emitterBasis = glm::mat3(1.0f);       // ejes locales del emisor en el mundo
+    float deltaTime = 0.0f;
+    unsigned int seed = 0;
+    int   spawnCount = 0;
+    int   spawnHead = 0;
+    float spiralPhase = 0.0f;
+    float spiralStep = 0.0f;
+    int   spiralArmStart = 0;
+    bool  useShape = false;
+};
+
 class ShaderOGLComputeParticles : public ShaderBaseCompute {
-    GLuint uOrigin             = 0;
-    GLuint uSmokeDirection     = 0;
-    GLuint uTotalTime          = 0;
-    GLuint uDeltaTime          = 0;
-    GLuint uStopAdd            = 0;
-    GLuint uGravity            = 0;
-    GLuint uParticlesBySecond  = 0;
-    GLuint uParticleLifespan   = 0;
-    GLuint uSmokeAngleRange    = 0;
-    GLuint uMinVelocity        = 0;
-    GLuint uMaxVelocity        = 0;
-    GLuint uAlphaMin           = 0;
-    GLuint uAlphaMax           = 0;
-    GLuint uPositionNoise      = 0;
-    GLuint uVelocityNoise      = 0;
-    GLuint uDecelerationFactor = 0;
-    GLuint uParticleSizeScale  = 0;
+    GLint uNumParticles = -1, uSpawnCount = -1, uSpawnHead = -1, uSeed = -1, uDeltaTime = -1;
+    GLint uOrigin = -1, uAxis = -1, uEmitterBasis = -1;
+    GLint uGravity = -1, uParticleLifespan = -1, uSmokeAngleRange = -1, uMinVelocity = -1, uMaxVelocity = -1;
+    GLint uAlphaMin = -1, uAlphaMax = -1, uPositionNoise = -1, uVelocityNoise = -1, uDeceleration = -1, uParticleSizeScale = -1;
+    GLint uRotationRandomStart = -1, uRotationSpeedMin = -1, uRotationSpeedMax = -1, uRotationRandomDir = -1;
+    GLint uSwirlSpeed = -1, uSwirlPull = -1, uSpiralRadialSpeed = -1, uSpiralArms = -1;
+    GLint uSpiralPhase = -1, uSpiralStep = -1, uSpiralArmStart = -1;
+    GLint uUseShape = -1, uShapeType = -1, uShapeRadius = -1, uShapeHeight = -1, uShapeTubeRadius = -1, uShapeSize = -1;
+    GLint uShapeSurfaceOnly = -1, uShapeOutward = -1, uMeshTriCount = -1, uMeshModel = -1;
 public:
     ShaderOGLComputeParticles();
     void LoadUniforms() override;
 
-    void simulate(
-        GLuint ssbo,
-        const glm::vec3& origin,
-        const glm::vec3& direction,
-        float totalTime,
-        float deltaTime,
-        bool stopAdd,
-        const ParticlesContext& ctx
-    );
+    // Nace (según spawnCount/spawnHead) y simula un frame de todas las partículas del emisor en la GPU
+    void simulate(const ParticleSimParams &params, const ParticlesContext &ctx);
 };
 
 #endif //BRAKEZA3D_SHADEROGLCOMPUTEPARTICLES_H

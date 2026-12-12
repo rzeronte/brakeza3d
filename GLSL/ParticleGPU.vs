@@ -12,7 +12,7 @@
 // ============================================================
 // GPU Particle Vertex Shader (instanced billboard)
 // ============================================================
-// Simula partículas en CPU (OCParticle[]), renderiza con
+// El estado (OCParticle[]) lo simula ParticleGPU.cs en la GPU; se renderiza con
 // glDrawArraysInstanced + glVertexAttribDivisor(1).
 // Cada instancia = una partícula.
 //

@@ -126,6 +126,9 @@ void LUAIntegrationLights(sol::state &lua)
         "getTexture", &ParticleEmitter::getTexture,
         "setGPUMode", &ParticleEmitter::setGPUMode,
         "isGPUMode", &ParticleEmitter::isGPUMode,
+        // interruptor global (llamada estatica: ParticleEmitter.setForceGPU(true)): todos los emisores simulan en el compute shader
+        "setForceGPU", &ParticleEmitter::setForceGPU,
+        "isForceGPU", &ParticleEmitter::isForceGPU,
         // true = se dibuja en el framebuffer de escena con depth (como los emisores de escena); false = capa de primer plano
         "setDepthTest", &ParticleEmitter::setDepthTest,
         "isDepthTest", &ParticleEmitter::isDepthTest,

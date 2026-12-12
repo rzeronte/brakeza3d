@@ -79,7 +79,7 @@ void ParticleEmitter::InitGLBuffers()
 void ParticleEmitter::postUpdate()
 {
     Object3D::postUpdate();
-    if (gpuMode) {
+    if (gpuMode || forceGPU) {
         DrawGPU();
     } else {
         Draw();
@@ -410,6 +410,7 @@ void ParticleEmitter::Draw()
 {
     if (isRemoved() || !isActive() || !isEnabled() || texture == nullptr) return;
 
+
     if (billboard_vertex_buffer == 0) InitGLBuffers();
 
     if (parent != nullptr && !parent->isRemoved()) {
@@ -490,6 +491,7 @@ void ParticleEmitter::Draw()
     static GLfloat* g_particule_position_size_data = new GLfloat[MaxParticles * 4];
     static GLubyte* g_particule_color_data         = new GLubyte[MaxParticles * 4];
     static GLfloat* g_particule_rotation_data      = new GLfloat[MaxParticles];
+    static int      liveIndex[MaxParticles];   // partículas vivas de este frame (se ordenan ellas, no los 512 huecos del contenedor)
 
     // Simulate all particles
     for (int i = 0; i < MaxParticles; i++){
@@ -518,42 +520,49 @@ void ParticleEmitter::Draw()
                 p.b = colorFrom.b * 255 * lifeRatio + colorTo.b * 255 * (1 - lifeRatio);
                 p.a = static_cast<unsigned char>(p.weight * lifeRatio);
 
-                // Fill the GPU buffer
-                g_particule_position_size_data[4*ParticlesCount+0] = p.pos.x;
-                g_particule_position_size_data[4*ParticlesCount+1] = p.pos.y;
-                g_particule_position_size_data[4*ParticlesCount+2] = p.pos.z;
-
-                // Tamaño a lo largo de la vida: SIZE_START al nacer -> SIZE_END al morir
-                g_particule_position_size_data[4*ParticlesCount+3] =
-                    p.size * (context.SIZE_START * lifeRatio + context.SIZE_END * (1.0f - lifeRatio));
-
-                g_particule_color_data[4*ParticlesCount+0] = p.r;
-                g_particule_color_data[4*ParticlesCount+1] = p.g;
-                g_particule_color_data[4*ParticlesCount+2] = p.b;
-                g_particule_color_data[4*ParticlesCount+3] = p.a;
-                g_particule_rotation_data[ParticlesCount] = p.angle;
-
-                ParticlesCount++;
+                liveIndex[ParticlesCount++] = i;
             } else {
-                // Particles that just died will be put at the end of the buffer in SortParticles();
                 p.cameradistance = -1.0f;
             }
         }
     }
 
-    SortParticles();
+    // Sin partículas vivas no hay nada que ordenar, subir ni dibujar
+    if (ParticlesCount == 0) return;
 
+    // Lejanas primero (mezcla correcta de las transparentes). Antes: std::sort de los 512 huecos del contenedor por emisor y frame
+    // (coste dominante de Render_post/Transparencies con decenas de emisores) y con el orden del frame anterior.
+    std::sort(liveIndex, liveIndex + ParticlesCount, [this](int a, int b) {
+        return ParticlesContainer[a].cameradistance > ParticlesContainer[b].cameradistance;
+    });
+
+    for (int k = 0; k < ParticlesCount; k++) {
+        const Particle& p = ParticlesContainer[liveIndex[k]];
+        const float lifeRatio = p.life / context.PARTICLE_LIFESPAN;
+
+        g_particule_position_size_data[4*k+0] = p.pos.x;
+        g_particule_position_size_data[4*k+1] = p.pos.y;
+        g_particule_position_size_data[4*k+2] = p.pos.z;
+        // Tamaño a lo largo de la vida: SIZE_START al nacer -> SIZE_END al morir
+        g_particule_position_size_data[4*k+3] =
+            p.size * (context.SIZE_START * lifeRatio + context.SIZE_END * (1.0f - lifeRatio));
+
+        g_particule_color_data[4*k+0] = p.r;
+        g_particule_color_data[4*k+1] = p.g;
+        g_particule_color_data[4*k+2] = p.b;
+        g_particule_color_data[4*k+3] = p.a;
+        g_particule_rotation_data[k] = p.angle;
+    }
+
+    // Un solo glBufferData con el tamaño justo (reasigna el almacén = orphaning) en vez de orphan de MaxParticles + glBufferSubData
     glBindBuffer(GL_ARRAY_BUFFER, particles_position_buffer);
-    glBufferData(GL_ARRAY_BUFFER, MaxParticles * 4 * sizeof(GLfloat), NULL, GL_STREAM_DRAW); // Buffer orphaning, a common way to improve streaming perf. See above link for details.
-    glBufferSubData(GL_ARRAY_BUFFER, 0, ParticlesCount * sizeof(GLfloat) * 4, g_particule_position_size_data);
+    glBufferData(GL_ARRAY_BUFFER, ParticlesCount * sizeof(GLfloat) * 4, g_particule_position_size_data, GL_STREAM_DRAW);
 
     glBindBuffer(GL_ARRAY_BUFFER, particles_color_buffer);
-    glBufferData(GL_ARRAY_BUFFER, MaxParticles * 4 * sizeof(GLubyte), NULL, GL_STREAM_DRAW); // Buffer orphaning, a common way to improve streaming perf. See above link for details.
-    glBufferSubData(GL_ARRAY_BUFFER, 0, ParticlesCount * sizeof(GLubyte) * 4, g_particule_color_data);
+    glBufferData(GL_ARRAY_BUFFER, ParticlesCount * sizeof(GLubyte) * 4, g_particule_color_data, GL_STREAM_DRAW);
 
     glBindBuffer(GL_ARRAY_BUFFER, particles_rotation_buffer);
-    glBufferData(GL_ARRAY_BUFFER, MaxParticles * sizeof(GLfloat), NULL, GL_STREAM_DRAW);
-    glBufferSubData(GL_ARRAY_BUFFER, 0, ParticlesCount * sizeof(GLfloat), g_particule_rotation_data);
+    glBufferData(GL_ARRAY_BUFFER, ParticlesCount * sizeof(GLfloat), g_particule_rotation_data, GL_STREAM_DRAW);
 
     glm::vec3 flatRight, flatUp;
     FlatBasis(context, getRotation(), flatRight, flatUp);
@@ -604,19 +613,46 @@ int ParticleEmitter::FindUnusedParticle()
     return 0; // All particles are taken, override the first one
 }
 
+// sin/cos de un ángulo de ruido (radianes). El ruido por partícula y frame es de pocos grados: hasta ~14° un polinomio de Taylor
+// (error < 4e-7) evita 6 llamadas a libm por partícula, que dominaban el coste de simular un emisor; con ángulos mayores, la libm.
+static inline void SinCosSmall(float a, float &s, float &c)
+{
+    if (a > -0.25f && a < 0.25f) {
+        const float a2 = a * a;
+        s = a * (1.0f - a2 * (1.0f / 6.0f - a2 * (1.0f / 120.0f)));
+        c = 1.0f - a2 * (0.5f - a2 * (1.0f / 24.0f));
+    } else {
+        s = std::sin(a);
+        c = std::cos(a);
+    }
+}
+
 glm::vec3 ParticleEmitter::AddNoiseToDirection(const glm::vec3& direction, float noiseRange) {
     // Generar ángulos de ruido en los tres ejes (decimal: antes era entero y no admitía < 1°)
     float noiseX = glm::radians(RandomRange(-noiseRange, noiseRange));
     float noiseY = glm::radians(RandomRange(-noiseRange, noiseRange));
     float noiseZ = glm::radians(RandomRange(-noiseRange, noiseRange));
 
-    // Crear una matriz de rotación a partir de los ángulos de ruido
-    glm::mat4 rotationMatrix = glm::rotate(glm::mat4(1.0f), noiseX, glm::vec3(1.0f, 0.0f, 0.0f));
-    rotationMatrix = glm::rotate(rotationMatrix, noiseY, glm::vec3(0.0f, 1.0f, 0.0f));
-    rotationMatrix = glm::rotate(rotationMatrix, noiseZ, glm::vec3(0.0f, 0.0f, 1.0f));
+    // Mismo resultado que componer rotate(X) * rotate(Y) * rotate(Z) en una mat4 y multiplicar el vector, pero aplicando las tres
+    // rotaciones 2D directamente (Z, luego Y, luego X): esta función corre por partícula y frame, y las 3 mat4 dominaban el coste del emisor.
+    float cx, sx, cy, sy, cz, sz;
+    SinCosSmall(noiseX, sx, cx);
+    SinCosSmall(noiseY, sy, cy);
+    SinCosSmall(noiseZ, sz, cz);
 
-    // Aplicar la matriz de rotación al vector de dirección original
-    glm::vec3 noisyDirection = glm::vec3(rotationMatrix * glm::vec4(direction, 1.0f));
+    float x = direction.x * cz - direction.y * sz;
+    float y = direction.x * sz + direction.y * cz;
+    float z = direction.z;
+
+    const float x2 = x * cy + z * sy;
+    z = -x * sy + z * cy;
+    x = x2;
+
+    const float y2 = y * cx - z * sx;
+    z = y * sx + z * cx;
+    y = y2;
+
+    glm::vec3 noisyDirection(x, y, z);
 
     return glm::normalize(noisyDirection);  // Normalizar el vector resultante
 }
@@ -666,43 +702,65 @@ void ParticleEmitter::setStopAdd(bool stopAdd)
     ParticleEmitter::stopAdd = stopAdd;
 }
 
-int ParticleEmitter::FindUnusedGPUParticle()
+// Sube a la GPU los triángulos de la malla de emisión (EmitterShape::MESH) en espacio local de la malla, con el área acumulada
+// en a.w (6 vec4 por triángulo, ver MeshTri en ParticleGPU.cs). Solo se rehace al cambiar de malla o de tabla de áreas.
+void ParticleEmitter::UploadShapeMeshGPU()
 {
-    for (int i = LastUsedParticle; i < NUM_GPU_PARTICLES; i++) {
-        if (gpuParticles[i].active < 0.5f) {
-            LastUsedParticle = i;
-            return i;
-        }
+    if (shapeMesh == nullptr || shapeTriCumArea.empty()) {
+        if (shapeMeshSSBO != 0) { glDeleteBuffers(1, &shapeMeshSSBO); shapeMeshSSBO = 0; }
+        shapeMeshTriCount = 0;
+        shapeMeshUploaded = nullptr;
+        return;
     }
-    for (int i = 0; i < LastUsedParticle; i++) {
-        if (gpuParticles[i].active < 0.5f) {
-            LastUsedParticle = i;
-            return i;
+    if (shapeMeshUploaded == shapeMesh && shapeMeshTriCount == static_cast<int>(shapeTris.size()) && shapeMeshSSBO != 0) return;
+
+    const auto &data = shapeMesh->getMeshData();
+    std::vector<float> buf;
+    buf.reserve(shapeTris.size() * 24);
+    int count = 0;
+    for (size_t t = 0; t < shapeTris.size(); t++) {
+        const int mi = shapeTris[t].first;
+        const size_t vi = static_cast<size_t>(shapeTris[t].second);
+        if (mi < 0 || static_cast<size_t>(mi) >= data.size() || vi + 2 >= data[mi].vertices.size()) continue;   // malla recargada
+        const auto &md = data[mi];
+        const bool hasNormals = md.normals.size() == md.vertices.size();
+        for (int k = 0; k < 3; k++) {
+            const glm::vec4 &v = md.vertices[vi + k];
+            buf.push_back(v.x); buf.push_back(v.y); buf.push_back(v.z);
+            buf.push_back(k == 0 ? shapeTriCumArea[t] : 0.0f);
         }
+        for (int k = 0; k < 3; k++) {
+            const glm::vec3 n = hasNormals ? md.normals[vi + k] : glm::vec3(0.0f);
+            buf.push_back(n.x); buf.push_back(n.y); buf.push_back(n.z);
+            buf.push_back(k == 0 && hasNormals ? 1.0f : 0.0f);
+        }
+        count++;
     }
-    return 0;
+
+    if (shapeMeshSSBO == 0) glGenBuffers(1, &shapeMeshSSBO);
+    glBindBuffer(GL_SHADER_STORAGE_BUFFER, shapeMeshSSBO);
+    glBufferData(GL_SHADER_STORAGE_BUFFER, static_cast<GLsizeiptr>(std::max<size_t>(buf.size(), 24) * sizeof(float)),
+                 buf.empty() ? nullptr : buf.data(), GL_STATIC_DRAW);
+    glBindBuffer(GL_SHADER_STORAGE_BUFFER, 0);
+    shapeMeshTriCount = count;
+    shapeMeshUploaded = shapeMesh;
 }
 
+// Modo GPU: el nacimiento y la simulación de todas las partículas los hace el compute shader (GLSL/ParticleGPU.cs); aquí solo se
+// decide cuántas nacen este frame y se le pasan los parámetros. Nada de las partículas pasa por la CPU.
 void ParticleEmitter::DrawGPU()
 {
     if (isRemoved() || !isActive() || !isEnabled() || texture == nullptr) return;
 
     if (billboard_vertex_buffer == 0) InitGLBuffers();
 
-    if (gpuParticles.empty()) {
-        gpuParticles.resize(NUM_GPU_PARTICLES);
-        for (auto &p : gpuParticles) {
-            p.active = 0.0f;
-        }
-    }
-
     if (particles_state_buffer == 0) {
+        const std::vector<OCParticle> empty(NUM_GPU_PARTICLES, OCParticle{});   // active = 0: todas muertas
         glGenBuffers(1, &particles_state_buffer);
         glBindBuffer(GL_ARRAY_BUFFER, particles_state_buffer);
-        glBufferData(GL_ARRAY_BUFFER,
-            static_cast<GLsizeiptr>(NUM_GPU_PARTICLES * sizeof(OCParticle)),
-            nullptr, GL_DYNAMIC_DRAW);
+        glBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(NUM_GPU_PARTICLES * sizeof(OCParticle)), empty.data(), GL_DYNAMIC_COPY);
         glBindBuffer(GL_ARRAY_BUFFER, 0);
+        gpuSpawnHead = 0;
     }
 
     if (parent != nullptr && !parent->isRemoved()) {
@@ -715,93 +773,49 @@ void ParticleEmitter::DrawGPU()
         return;
     }
 
-    float delta = Brakeza::get()->getDeltaTime();
+    const float delta = Brakeza::get()->getDeltaTime();
     gpuTotalTime += delta;
 
-    Vertex3D direction = getRotation() * Vertex3D(0, 1, 0);
-    glm::vec3 dir = direction.toGLM();
-    const glm::vec3 axis = glm::normalize(dir);
-    const glm::vec3 emitterOrigin = getPosition().toGLM();
+    const glm::vec3 axis = glm::normalize((getRotation() * Vertex3D(0, 1, 0)).toGLM());
 
     int newParticles = ParticlesToSpawn(delta);
-    const float velocityNoise = context.VELOCITY_NOISE * 0.5f * delta * 60.0f;
-    const float deceleration = std::pow(std::max(0.0f, context.DECELERATION_FACTOR), delta * 60.0f);
+    if (stopAdd) newParticles = 0;
+    newParticles = std::min(newParticles, NUM_GPU_PARTICLES);
 
     const bool useShape = context.SHAPE != EmitterShape::POINT || context.SHAPE_DIRECTION == EmitterShapeDirection::OUTWARD;
-    if (useShape && context.SHAPE == EmitterShape::MESH) PrepareShapeMesh();
-
-    if (!stopAdd) {
-        for (int i = 0; i < newParticles; i++) {
-            int idx = FindUnusedGPUParticle();
-            OCParticle &p = gpuParticles[idx];
-
-            p.active = 1.0f;
-            p.timeToLive = context.PARTICLE_LIFESPAN;
-            p.timeLiving = 0.0f;
-
-            const float halfNoise = static_cast<float>(context.POSITION_NOISE) * 0.5f;
-            glm::vec3 spawnPos = getPosition().toGLM() + glm::vec3(
-                RandomRange(-halfNoise, halfNoise),
-                RandomRange(-halfNoise, halfNoise),
-                RandomRange(-halfNoise, halfNoise)
-            );
-            glm::vec3 emitDir = dir;
-            if (useShape) {
-                glm::vec3 shapeOffset, shapeOutward;
-                if (SampleShape(shapeOffset, shapeOutward)) {
-                    spawnPos += shapeOffset;
-                    if (context.SHAPE_DIRECTION == EmitterShapeDirection::OUTWARD) emitDir = shapeOutward;
-                }
-            }
-            p.position = glm::vec4(
-                spawnPos,
-                ((rand() % 1000) / 2000.0f + 0.1f) * context.PARTICLE_SIZE_SCALE   // mismo tamaño que en CPU
-            );
-
-            glm::vec3 maindir = AddNoiseToDirection(emitDir, context.SMOKE_ANGLE_RANGE / 2);
-            float speed = RandomRange(static_cast<float>(context.MIN_VELOCITY), static_cast<float>(context.MAX_VELOCITY));
-            p.velocity = glm::vec4(maindir * speed + SpiralLaunchVelocity(axis), 0.0f);
-            spiralPhase += glm::radians(context.SPIRAL_SPIN) * delta / static_cast<float>(newParticles);
-            float angle, spin;
-            RandomParticleRotation(context, angle, spin);
-            p.rotation = glm::vec4(angle, spin, 0.0f, 0.0f);   // .x ángulo, .y giro (rad, rad/s)
-            p.force = Tools::random(context.MIN_ALPHA, context.MAX_ALPHA) / 255.0f;
-        }
+    if (useShape && context.SHAPE == EmitterShape::MESH) {
+        PrepareShapeMesh();
+        UploadShapeMeshGPU();
     }
 
-    int aliveCount = 0;
-    for (auto &p : gpuParticles) {
-        if (p.active < 0.5f) continue;
-
-        p.timeLiving += delta;
-
-        if (p.timeLiving >= p.timeToLive) {
-            p.active = 0.0f;
-            continue;
-        }
-
-        p.velocity.y += context.GRAVITY * delta;
-        glm::vec3 vel = glm::vec3(p.velocity);
-        if (HasVortex(context)) {
-            glm::vec3 pos3 = glm::vec3(p.position);
-            ApplyVortex(pos3, vel, emitterOrigin, axis, context, delta);
-            p.position = glm::vec4(pos3, p.position.w);
-        }
-        vel = AddNoiseKeepingSpeed(vel, velocityNoise);
-        p.velocity = glm::vec4(vel * deceleration, 0.0f);
-        p.position = glm::vec4(glm::vec3(p.position) + glm::vec3(p.velocity) * delta, p.position.w);
-        p.rotation.x += p.rotation.y * delta;
-
-        aliveCount++;
-    }
-
-    glBindBuffer(GL_ARRAY_BUFFER, particles_state_buffer);
-    glBufferData(GL_ARRAY_BUFFER,
-        static_cast<GLsizeiptr>(NUM_GPU_PARTICLES * sizeof(OCParticle)),
-        gpuParticles.data(),
-        GL_DYNAMIC_DRAW);
+    ParticleSimParams sim;
+    sim.ssbo         = particles_state_buffer;
+    sim.meshSSBO     = (useShape && context.SHAPE == EmitterShape::MESH) ? shapeMeshSSBO : 0;
+    sim.meshTriCount = shapeMeshTriCount;
+    sim.meshModel    = shapeMeshModel;
+    sim.origin       = getPosition().toGLM();
+    sim.axis         = axis;
+    M3 rot           = getRotation();
+    sim.emitterBasis = glm::mat3((rot * Vertex3D(1, 0, 0)).toGLM(), (rot * Vertex3D(0, 1, 0)).toGLM(), (rot * Vertex3D(0, 0, 1)).toGLM());
+    sim.deltaTime    = delta;
+    sim.seed         = static_cast<unsigned int>(rand()) ^ (static_cast<unsigned int>(rand()) << 16);
+    sim.spawnCount   = newParticles;
+    sim.spawnHead    = gpuSpawnHead;
+    sim.spiralPhase  = spiralPhase;
+    sim.spiralStep   = newParticles > 0 ? glm::radians(context.SPIRAL_SPIN) * delta / static_cast<float>(newParticles) : 0.0f;
+    sim.spiralArmStart = spiralArmCounter;
+    sim.useShape     = useShape;
 
     auto* shaders = Components::get()->Render()->getShaders();
+    shaders->shaderComputeParticles->simulate(sim, context);
+
+    if (newParticles > 0) {
+        gpuSpawnHead = (gpuSpawnHead + newParticles) % NUM_GPU_PARTICLES;
+        spiralPhase += glm::radians(context.SPIRAL_SPIN) * delta;
+        if (context.SPIRAL_RADIAL_SPEED != 0.0f && context.SPIRAL_ARMS > 0) {
+            spiralArmCounter = (spiralArmCounter + newParticles) % context.SPIRAL_ARMS;
+        }
+    }
 
     glm::vec3 flatRight, flatUp;
     FlatBasis(context, getRotation(), flatRight, flatUp);
@@ -870,10 +884,17 @@ void ParticleEmitter::setGPUMode(bool enabled)
     if (gpuMode == enabled) return;
     gpuMode = enabled;
     gpuTotalTime = 0.0f;
-    gpuParticles.clear();
+    gpuSpawnHead = 0;
 
-    if (!enabled && particles_state_buffer != 0) {
+    // El estado de las partículas vive en la GPU: al cambiar de modo se descarta (se recrea vacío al dibujar)
+    if (particles_state_buffer != 0) {
         glDeleteBuffers(1, &particles_state_buffer);
         particles_state_buffer = 0;
+    }
+    if (!enabled && shapeMeshSSBO != 0) {
+        glDeleteBuffers(1, &shapeMeshSSBO);
+        shapeMeshSSBO = 0;
+        shapeMeshTriCount = 0;
+        shapeMeshUploaded = nullptr;
     }
 }
