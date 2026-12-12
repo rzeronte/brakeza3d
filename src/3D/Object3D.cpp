@@ -141,6 +141,25 @@ void Object3D::RunScripts()
     }
 }
 
+void Object3D::setScriptTickRate(int ticksPerSecond, const std::string &scriptName)
+{
+    for (auto *script : scripts) {
+        if (script == nullptr) continue;
+        if (!scriptName.empty() && script->getName() != scriptName) continue;
+        script->setTickRate(ticksPerSecond);
+    }
+}
+
+int Object3D::getScriptTickRate(const std::string &scriptName) const
+{
+    for (auto *script : scripts) {
+        if (script == nullptr) continue;
+        if (!scriptName.empty() && script->getName() != scriptName) continue;
+        return script->getTicksPerSecond();
+    }
+    return 0;
+}
+
 void Object3D::postUpdate()
 {
     if (!isEnabled()) return;

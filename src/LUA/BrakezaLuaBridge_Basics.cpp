@@ -153,6 +153,16 @@ void LUAIntegrationBasics(sol::state &lua)
             if (!Brakeza::get()->isValidObjectPointer(obj)) return false;
             return obj->isRenderHidden();
         },
+        // Ritmo de los scripts del objeto: obj:setScriptTickRate(hz [, nombreScript]); hz = 0 -> cada frame. Con hz > 0 el script ve en
+        // Brakeza:getDeltaTime() el tiempo desde su ejecucion anterior. Mismo valor = sin coste; la fase inicial se reparte al azar.
+        "setScriptTickRate", [](Object3D* obj, int hz, sol::optional<std::string> scriptName) {
+            if (!Brakeza::get()->isValidObjectPointer(obj)) return;
+            obj->setScriptTickRate(hz, scriptName.value_or(""));
+        },
+        "getScriptTickRate", [](Object3D* obj, sol::optional<std::string> scriptName) -> int {
+            if (!Brakeza::get()->isValidObjectPointer(obj)) return 0;
+            return obj->getScriptTickRate(scriptName.value_or(""));
+        },
         "setName", &Object3D::setName,
         "getScale", &Object3D::getScale,
         "setScale", &Object3D::setScale,

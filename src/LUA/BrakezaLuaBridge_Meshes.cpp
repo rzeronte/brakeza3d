@@ -104,11 +104,41 @@ void LUAIntegrationMeshes(sol::state &lua)
         "getBoneWorldPosition", &Mesh3DAnimation::getBoneWorldPosition,
         "getBoneWorldRotation", &Mesh3DAnimation::getBoneWorldRotation,
         "getBoneNames", &Mesh3DAnimation::getBoneNames,
+        // LOD de animación por objeto: 0 = Auto (ajustes globales), 1 = siempre a pleno ritmo. Tramo del último frame: 0 full, 1 mid, 2 far, 3 forzado/apagado
+        "setAnimLODMode", [](Mesh3DAnimation* m, int mode) { m->setAnimLODMode(mode == 1 ? AnimLODMode::Off : AnimLODMode::Auto); },
+        "getAnimLODMode", [](Mesh3DAnimation* m) { return static_cast<int>(m->getAnimLODMode()); },
+        "getAnimLODTier", [](Mesh3DAnimation* m) { return static_cast<int>(m->getAnimLODTier()); },
+        "getAnimLODPixels", &Mesh3DAnimation::getAnimLODPixels,
         // Dibuja el esqueleto (líneas amarillas entre huesos) de todas las mallas animadas; es el mismo interruptor
         // que el menú "Draw Animation Bones"
         "setDrawBones", [](Mesh3DAnimation*, bool v) { Config::get()->DRAW_ANIMATION_BONES = v; },
         "isDrawBones",  [](Mesh3DAnimation*) { return Config::get()->DRAW_ANIMATION_BONES; }
     );
+
+    // LOD de animación global (ver AnimationLOD.h): AnimationLOD.configure{enabled=true, fullDetailPx=140, farPx=50, midHz=30, farHz=12}; stats() del último frame
+    {
+        sol::table lod = lua.create_table();
+        lod["isEnabled"] = []() { return Mesh3DAnimation::lodSettings.enabled; };
+        lod["setEnabled"] = [](bool on) { Mesh3DAnimation::lodSettings.enabled = on; };
+        lod["configure"] = [](sol::table t) {
+            auto &c = Mesh3DAnimation::lodSettings;
+            if (auto v = t.get<sol::optional<bool>>("enabled")) c.enabled = *v;
+            if (auto v = t.get<sol::optional<float>>("fullDetailPx")) c.fullDetailPx = *v;
+            if (auto v = t.get<sol::optional<float>>("farPx")) c.farPx = *v;
+            if (auto v = t.get<sol::optional<float>>("midHz")) c.midHz = *v;
+            if (auto v = t.get<sol::optional<float>>("farHz")) c.farHz = *v;
+            Mesh3DAnimation::LodSanitizeSettings();
+        };
+        lod["stats"] = [](sol::this_state ts) {
+            sol::state_view sv(ts);
+            const auto &st = Mesh3DAnimation::lodFrameStats;
+            sol::table r = sv.create_table();
+            r["full"] = st.tierFull; r["mid"] = st.tierMid; r["far"] = st.tierFar; r["forced"] = st.disabled;
+            r["evaluated"] = st.evaluated; r["held"] = st.held;
+            return r;
+        };
+        lua["AnimationLOD"] = lod;
+    }
 
     lua.new_usertype<Projectile>("Projectile",
     sol::base_classes, sol::bases<Mesh3D, Object3D>(),

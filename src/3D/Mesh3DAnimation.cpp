@@ -97,6 +97,18 @@ namespace animPerf {
 }
 
 std::vector<Mesh3DAnimation::SharedAnimationLibrary> Mesh3DAnimation::sharedAnimationsFiles;   // vacio = desactivado; lo fija el proyecto ("sharedAnimationsFiles" en su JSON, ver ProjectLoader)
+AnimationLODSettings Mesh3DAnimation::lodSettings;
+AnimationLODFrameStats Mesh3DAnimation::lodFrameStats;
+AnimationLODFrameStats Mesh3DAnimation::lodFrameStatsCur;
+
+void Mesh3DAnimation::LodSanitizeSettings()
+{
+    auto &c = lodSettings;
+    c.fullDetailPx = std::max(c.fullDetailPx, 1.0f);
+    c.farPx        = std::clamp(c.farPx, 0.0f, c.fullDetailPx);
+    c.midHz        = std::max(c.midHz, 1.0f);
+    c.farHz        = std::clamp(c.farHz, 1.0f, c.midHz);
+}
 
 namespace {
 constexpr unsigned int kModelImportFlags =
@@ -309,7 +321,15 @@ void Mesh3DAnimation::onUpdate()
     // las matrices de huesos (TBO). Ver NeedsBakedPose.
     {
         const auto t = animPerf::now(ap);
-        UpdateOpenGLBones(NeedsBakedPose());
+        const bool needBake = NeedsBakedPose();
+        if (!poseHeld) {
+            UpdateOpenGLBones(needBake);
+            if (needBake) bakedVersion = poseVersion;
+        } else if (needBake && bakedVersion != poseVersion) {
+            // Pose reutilizada, pero alguien (selección, shader propio, flash...) necesita ahora la horneada y la última es más vieja
+            UpdateOpenGLBones(true);
+            bakedVersion = poseVersion;
+        }
         animPerf::acc.bakeMs += animPerf::since(ap, t);
     }
 
@@ -495,9 +515,79 @@ bool Mesh3DAnimation::AdvanceAnimationClock()
 
 void Mesh3DAnimation::UpdateFrameTransformations()
 {
+    poseHeld = false;
     if (!AdvanceAnimationClock()) return;
 
+    if (!ShouldEvaluatePose()) {
+        poseHeld = true;   // el reloj ya avanzó; la pose del frame anterior sigue valiendo
+        ++lodFrameStatsCur.held;
+        return;
+    }
+
+    ++lodFrameStatsCur.evaluated;
     UpdateBonesFinalTransformations(runningTime);
+    lastPoseRunningTime = runningTime;
+    ++poseVersion;
+}
+
+// LOD de animación (ver AnimationLOD.h): ¿hay que recalcular la pose en este frame? Se decide por el tamaño proyectado del objeto en
+// pantalla. nextPoseTime lleva el compás por objeto (se suma el intervalo, no se reinicia a "ahora", para que el ritmo medio sea el pedido
+// aunque los frames no encajen) y arranca con una fase distinta por objeto: así no recalculan todos en el mismo frame.
+bool Mesh3DAnimation::ShouldEvaluatePose()
+{
+    const AnimationLODSettings &cfg = lodSettings;
+    auto tier = [this](AnimLODTier t, float hz) { animLodTier = t; animLodHz = hz; };
+
+    // boneColliderEnabled se pone a true al cargar CUALQUIER malla animada (AssimpLoadAnimation): solo cuenta si hay algun collider de hueso activo
+    bool activeBoneColliders = false;
+    if (boneColliderEnabled) {
+        for (const auto &bm : boneMappingColliders) {
+            if (!bm.enabled) continue;
+            for (const auto &ci : bm.boneColliderInfo) { if (ci.enabled) { activeBoneColliders = true; break; } }
+            if (activeBoneColliders) break;
+        }
+    }
+    const bool must = poseForce || poseVersion == 0 || activeBoneColliders || isGUISelected();
+    if (!cfg.enabled || animLodMode == AnimLODMode::Off || must) {
+        poseForce = false;
+        nextPoseTime = 0.0f;
+        tier(AnimLODTier::Disabled, 0.0f);
+        ++lodFrameStatsCur.disabled;
+        return true;
+    }
+
+    // Clip no cíclico ya terminado (p. ej. un golpe): el tiempo está clavado en el último frame y la pose no cambia, no hay nada que recalcular.
+    if (!loop && finished && runningTime == lastPoseRunningTime) return false;
+
+    const Vertex3D &pos = getPosition();
+    const FrustumPlane &np = ComponentRender::frustumPlanes[4];
+    float px;
+    if (ComponentRender::lodProjOrtho) {
+        px = getBoundingRadius() * ComponentRender::lodProjScale;
+    } else {
+        const float depth = std::max(np.nx * pos.x + np.ny * pos.y + np.nz * pos.z + np.d, 0.05f);
+        px = getBoundingRadius() * ComponentRender::lodProjScale / depth;
+    }
+    animLodPx = px;
+
+    float hz;
+    if (px >= cfg.fullDetailPx)  { hz = 0.0f;      tier(AnimLODTier::Full, 0.0f); ++lodFrameStatsCur.tierFull; }
+    else if (px >= cfg.farPx)    { hz = cfg.midHz; tier(AnimLODTier::Mid, hz);    ++lodFrameStatsCur.tierMid; }
+    else                         { hz = cfg.farHz; tier(AnimLODTier::Far, hz);    ++lodFrameStatsCur.tierFar; }
+    if (hz <= 0.0f) { nextPoseTime = 0.0f; return true; }
+
+    const float now = Brakeza::get()->getExecutionTime();
+    const float interval = 1.0f / hz;
+    if (nextPoseTime == 0.0f) {
+        // Primera vez que cae en un tramo con LOD: fase por objeto (hash del id) para repartir las evaluaciones entre frames
+        const unsigned int h = getId() * 2654435761u;
+        nextPoseTime = now + interval * (static_cast<float>(h >> 8) / 16777216.0f);
+        return false;
+    }
+    if (nextPoseTime > now + interval) nextPoseTime = now + interval;   // venía de un tramo más lento: no esperar de más
+    if (now + 0.0001f < nextPoseTime) return false;
+    nextPoseTime = std::max(nextPoseTime + interval, now);
+    return true;
 }
 
 void Mesh3DAnimation::CheckIfEndAnimation()
@@ -525,6 +615,7 @@ void Mesh3DAnimation::restartAnimation()
     nodeAnimCache.clear();
     runningTime = 0;
     finished = false;
+    poseForce = true;
 }
 
 float Mesh3DAnimation::getAnimationDuration() const
@@ -1764,6 +1855,7 @@ void Mesh3DAnimation::setIndexCurrentAnimation(int indexCurrentAnimation)
     if (Mesh3DAnimation::indexCurrentAnimation != indexCurrentAnimation) {
         nodeAnimCache.clear();
         runningTime = 0;
+        poseForce = true;   // LOD de animación: el cambio de clip se ve en este mismo frame
     }
     Mesh3DAnimation::indexCurrentAnimation = indexCurrentAnimation;
 }

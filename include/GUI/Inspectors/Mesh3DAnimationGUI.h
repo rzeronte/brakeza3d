@@ -22,6 +22,8 @@ class Mesh3DAnimationDrawerGUI
 public:
     static void DrawPropertiesGUI(Mesh3DAnimation *o);
     static void DrawEditBonesMappingWindow(GUIManager *gui);
+    // Ajustes globales del LOD de animación (menú Render) + estadísticas del último frame. Los anchos son los de la sección del menú.
+    static void DrawAnimationLODSettings(float labelWidth, float valueWidth);
 };
 
 #endif //BRAKEZA3D_MESH_3D_ANIMATIONGUI_H

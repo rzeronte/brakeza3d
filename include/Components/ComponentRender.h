@@ -403,6 +403,10 @@ public:
     static ShaderBaseCustom* CreateCustomShaderFromDisk(const ShaderBaseCustomMetaInfo &info, Mesh3D* o);
 
     inline static FrustumPlane frustumPlanes[6] = {};
+    // Proyección de este frame para estimar el tamaño en pantalla de un objeto (LOD de animación): píxeles = radio * lodProjScale / profundidad
+    // (perspectiva) o radio * lodProjScale (ortográfica). lodProjScale = P[1][1] * alto de render.
+    inline static float lodProjScale = 0.0f;
+    inline static bool  lodProjOrtho = false;
     inline static int lastFrameVisible = 0;
     inline static int lastFrameCulled  = 0;
     inline static int lastFrameLightsVisible = 0;

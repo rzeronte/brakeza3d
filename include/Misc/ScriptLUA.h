@@ -15,6 +15,7 @@
 
 #include <atomic>
 #include <cstdint>
+#include <cstdlib>
 #include <map>
 #include <unordered_map>
 #include <string>
@@ -193,6 +194,16 @@ public:
     void setScene(Scene* s)                        { scene = s; }
     [[nodiscard]] int getTicksPerSecond() const    { return ticksPerSecond; }
     void setTicksPerSecond(int tps)                { ticksPerSecond = (tps < 0 ? 0 : tps); tickAccumulator = 0.0f; }
+    // Cambia el ritmo en caliente (por objeto, desde Lua: Object3D::setScriptTickRate). Mismo valor = no hace nada, así que se puede llamar
+    // cada frame. Al pasar a un ritmo > 0 la fase del acumulador se reparte al azar: sin eso todos los objetos que cambian de ritmo en el
+    // mismo frame volverían a ejecutarse juntos (picos de frame en vez de carga repartida).
+    void setTickRate(int tps)
+    {
+        tps = (tps < 0 ? 0 : tps);
+        if (tps == ticksPerSecond) return;
+        ticksPerSecond  = tps;
+        tickAccumulator = (tps > 0) ? (static_cast<float>(std::rand()) / static_cast<float>(RAND_MAX)) / static_cast<float>(tps) : 0.0f;
+    }
     // ¿Se ejecutó onUpdate en este frame? (sin límite de ticks: siempre, salvo en pausa). Para el profiler.
     [[nodiscard]] bool didTickThisFrame() const    { return !paused && (ticksPerSecond <= 0 || tickedThisFrame); }
 

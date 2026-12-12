@@ -105,6 +105,23 @@ void ProjectLoader::LoadProject(const FilePath::ProjectFile &filename)
     }
     Mesh3DAnimation::PreloadSharedAnimations();   // parseo en segundo plano: listas cuando los personajes las pidan
 
+    // LOD de animación del proyecto (opcional): {"enabled": true, "fullDetailPx": 140, "farPx": 50, "midHz": 30, "farHz": 12}. Sin la clave queda apagado.
+    Mesh3DAnimation::lodSettings = AnimationLODSettings();
+    if (auto *lod = cJSON_GetObjectItemCaseSensitive(contentJSON, "animationLOD"); cJSON_IsObject(lod)) {
+        auto num = [lod](const char *key, float dflt) {
+            auto *v = cJSON_GetObjectItemCaseSensitive(lod, key);
+            return cJSON_IsNumber(v) ? static_cast<float>(v->valuedouble) : dflt;
+        };
+        auto &c = Mesh3DAnimation::lodSettings;
+        if (auto *e = cJSON_GetObjectItemCaseSensitive(lod, "enabled"); cJSON_IsBool(e)) c.enabled = cJSON_IsTrue(e);
+        c.fullDetailPx = num("fullDetailPx", c.fullDetailPx);
+        c.farPx        = num("farPx", c.farPx);
+        c.midHz        = num("midHz", c.midHz);
+        c.farHz        = num("farHz", c.farHz);
+        Mesh3DAnimation::LodSanitizeSettings();
+        LOG_MESSAGE("[ProjectLoader] Animation LOD: %s (full >= %.0f px, far < %.0f px, %.0f/%.0f Hz)", c.enabled ? "on" : "off", c.fullDetailPx, c.farPx, c.midHz, c.farHz);
+    }
+
     if (cJSON_GetObjectItemCaseSensitive(contentJSON, "name") != nullptr) {
         auto sceneName = cJSON_GetObjectItemCaseSensitive(contentJSON, "name")->valuestring;
         Components::get()->Window()->setWindowTitle(sceneName);
@@ -300,6 +317,15 @@ void ProjectLoader::SaveProject(const FilePath::ProjectFile &filename)
             cJSON_AddStringToObject(o, "mode", "copy");
             cJSON_AddItemToArray(shared, o);
         }
+    }
+    {
+        const auto &c = Mesh3DAnimation::lodSettings;   // se conserva al guardar (y recoge lo cambiado desde el menú)
+        cJSON *lod = cJSON_AddObjectToObject(root, "animationLOD");
+        cJSON_AddBoolToObject(lod, "enabled", c.enabled);
+        cJSON_AddNumberToObject(lod, "fullDetailPx", c.fullDetailPx);
+        cJSON_AddNumberToObject(lod, "farPx", c.farPx);
+        cJSON_AddNumberToObject(lod, "midHz", c.midHz);
+        cJSON_AddNumberToObject(lod, "farHz", c.farHz);
     }
     cJSON_AddItemToObject(root, "gravity", ToolsJSON::Vertex3DToJSON(Config::get()->gravity));
 

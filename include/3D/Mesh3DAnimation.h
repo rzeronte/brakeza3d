@@ -11,6 +11,7 @@
 #define BRAKEDA3D_MESH3DANIMATED_H
 
 #include "Mesh3D.h"
+#include "AnimationLOD.h"
 #include "../Misc/Logging.h"
 #include <cassert>
 #include <unordered_map>
@@ -94,6 +95,19 @@ class Mesh3DAnimation : public Mesh3D
     bool boneColliderEnabled = false;
     bool removeOnAnimationEnd = false;
     bool finished = false;
+
+    // LOD de animación (ver AnimationLOD.h). La pose se recalcula solo cuando toca; entre medias se reutiliza la última.
+    AnimLODMode animLodMode = AnimLODMode::Auto;
+    AnimLODTier animLodTier = AnimLODTier::Disabled;   // último tramo en el que cayó (inspector)
+    float animLodPx = 0.0f;                            // último tamaño proyectado (px)
+    float animLodHz = 0.0f;                            // ritmo efectivo de pose del último tramo (0 = cada frame)
+    float nextPoseTime = 0.0f;                         // reloj del motor (getExecutionTime) a partir del cual toca recalcular
+    bool poseHeld = false;                             // este frame se ha reutilizado la pose anterior
+    bool poseForce = true;                             // forzar el próximo cálculo (cambio de clip, reinicio, primer frame)
+    unsigned int poseVersion = 0;                      // sube con cada pose calculada
+    float lastPoseRunningTime = -1.0f;                 // runningTime con el que se calculó la última pose (clip no cíclico terminado = pose clavada)
+    unsigned int bakedVersion = 0;                     // versión de pose que contiene feedbackBuffer (ver NeedsBakedPose)
+    [[nodiscard]] bool ShouldEvaluatePose();
 
     const aiScene *scene = nullptr;
     std::shared_ptr<Assimp::Importer> sharedImporter;
@@ -190,6 +204,19 @@ public:
         bool copyLocalRotations = false;
     };
     static std::vector<SharedAnimationLibrary> sharedAnimationsFiles;
+
+    // LOD de animación: ajustes globales (los fija el proyecto, el menú o Lua) y estadísticas del último frame.
+    static AnimationLODSettings lodSettings;
+    static AnimationLODFrameStats lodFrameStats;      // el frame que acaba de terminar
+    static AnimationLODFrameStats lodFrameStatsCur;   // el que se está recorriendo
+    static void LodBeginFrame()                       { lodFrameStats = lodFrameStatsCur; lodFrameStatsCur = {}; }
+    static void LodSanitizeSettings();                // deja los ajustes en un rango válido (farPx <= fullDetailPx, Hz > 0)
+    [[nodiscard]] AnimLODMode getAnimLODMode() const        { return animLodMode; }
+    void setAnimLODMode(AnimLODMode m)                      { animLodMode = m; poseForce = true; }
+    [[nodiscard]] AnimLODTier getAnimLODTier() const        { return animLodTier; }
+    [[nodiscard]] float getAnimLODPixels() const            { return animLodPx; }
+    [[nodiscard]] float getAnimLODHz() const                { return animLodHz; }
+    [[nodiscard]] bool isPoseHeld() const                   { return poseHeld; }
 
     // Parsea en segundo plano (pool de computo) todas las bibliotecas declaradas, para que esten listas cuando
     // empiece la carga de personajes en lugar de parsearse (~segundos cada una) en el momento en que

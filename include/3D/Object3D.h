@@ -173,6 +173,10 @@ public:
     void setVisibleInFrustum(bool value)                                { visibleInFrustum = value; }
     [[nodiscard]] bool isRenderHidden() const                           { return renderHidden; }
     void setRenderHidden(bool value)                                    { renderHidden = value; }
+    // Ritmo de onUpdate/postUpdate de los scripts de este objeto (veces por segundo; 0 = cada frame). scriptName vacio = todos los scripts.
+    // Solo afecta a los scripts ya enganchados (no a los pendientes de carga asincrona): quien lo use debe reaplicarlo de vez en cuando.
+    void setScriptTickRate(int ticksPerSecond, const std::string &scriptName = "");
+    [[nodiscard]] int getScriptTickRate(const std::string &scriptName = "") const;
     [[nodiscard]] uint32_t getSpatialMask() const                       { return spatialMask; }
     [[nodiscard]] int getFolderId() const                               { return folderId; }
     void setFolderId(int id)                                            { folderId = id; }

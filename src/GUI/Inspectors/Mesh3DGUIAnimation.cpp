@@ -72,7 +72,56 @@ void Mesh3DAnimationDrawerGUI::DrawPropertiesGUI(Mesh3DAnimation *o)
                 Brakeza::get()->GUI()->OpenBoneInfoDialog();
             }
         }
+
+        {
+            GUIFields::Section lod("ANIMATION LOD");
+            if (lod) {
+                static const char *modeNames[] = { "Auto (global settings)", "Always full rate" };
+                int mode = static_cast<int>(o->getAnimLODMode());
+                if (GUIFields::Combo("Mode", &mode, modeNames, IM_ARRAYSIZE(modeNames),
+                        "Auto: this object follows Animation LOD (Render menu). Always full rate: its pose is recalculated every frame (hero, cutscene characters).")) {
+                    o->setAnimLODMode(mode == 1 ? AnimLODMode::Off : AnimLODMode::Auto);
+                }
+                if (!Mesh3DAnimation::lodSettings.enabled) {
+                    GUIFields::Text("State", "%s", "Animation LOD is off (Render menu)");
+                } else {
+                    static const char *tierNames[] = { "Full rate", "Mid rate", "Far rate", "Full rate (forced)" };
+                    const int t = static_cast<int>(o->getAnimLODTier());
+                    GUIFields::Text("Tier", "%s", tierNames[t >= 0 && t < 4 ? t : 3]);
+                    GUIFields::Text("Screen size", "%.0f px", o->getAnimLODPixels());
+                    if (o->getAnimLODHz() > 0.0f) GUIFields::Text("Pose rate", "%.0f Hz%s", o->getAnimLODHz(), o->isPoseHeld() ? "  (held this frame)" : "");
+                    else GUIFields::Text("Pose rate", "%s", "every frame");
+                }
+            }
+        }
     }
+}
+
+void Mesh3DAnimationDrawerGUI::DrawAnimationLODSettings(float labelWidth, float valueWidth)
+{
+    auto &c = Mesh3DAnimation::lodSettings;
+    GUIFields::Section lod("Animation LOD", labelWidth, valueWidth);
+    if (!lod) return;
+
+    GUIFields::Check("Enabled", &c.enabled,
+        "Animated meshes that are small on screen recalculate their pose less often (the animation clock is not affected). "
+        "Saved with the project (animationLOD). Per object: Mesh3D Animation inspector > ANIMATION LOD.");
+    if (!c.enabled) ImGui::BeginDisabled();
+    bool changed = false;
+    changed |= GUIFields::Float("Full rate above", &c.fullDetailPx, 1.0f, 1.0f, 4000.0f, "%.0f px",
+        "On-screen height (render resolution) from which an object animates every frame.");
+    changed |= GUIFields::Float("Far below", &c.farPx, 1.0f, 0.0f, 4000.0f, "%.0f px",
+        "Below this on-screen height the object uses the far rate. Between both values it uses the mid rate.");
+    changed |= GUIFields::Float("Mid rate", &c.midHz, 0.5f, 1.0f, 240.0f, "%.0f Hz", "Pose updates per second between the two sizes.");
+    changed |= GUIFields::Float("Far rate", &c.farHz, 0.5f, 1.0f, 240.0f, "%.0f Hz", "Pose updates per second for small objects.");
+    if (changed) Mesh3DAnimation::LodSanitizeSettings();
+    if (!c.enabled) ImGui::EndDisabled();
+
+    const auto &st = Mesh3DAnimation::lodFrameStats;
+    const int visible = st.evaluated + st.held;
+    GUIFields::Text("Last frame", "%d full | %d mid | %d far | %d forced", st.tierFull, st.tierMid, st.tierFar, st.disabled);
+    GUIFields::Text("Poses", "%d computed, %d reused%s", st.evaluated, st.held,
+        visible > 0 ? (std::string("  (") + std::to_string(100 * st.held / visible) + "% saved)").c_str() : "");
 }
 void Mesh3DAnimationDrawerGUI::DrawEditBonesMappingWindow(GUIManager *gui)
 {

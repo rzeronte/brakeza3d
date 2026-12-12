@@ -379,7 +379,11 @@ void ComponentRender::onSDLPollEvent(SDL_Event *event, bool &finish)
 void ComponentRender::updateFrustum()
 {
     auto* cam = Components::get()->Camera();
-    glm::mat4 vp = cam->getGLMMat4ProjectionMatrix() * cam->getGLMMat4ViewMatrix();
+    const glm::mat4 proj = cam->getGLMMat4ProjectionMatrix();
+    glm::mat4 vp = proj * cam->getGLMMat4ViewMatrix();
+    lodProjScale = proj[1][1] * static_cast<float>(Components::get()->Window()->getHeightRender());
+    lodProjOrtho = proj[3][3] == 1.0f;
+    Mesh3DAnimation::LodBeginFrame();
 
     // Gribb-Hartmann: extract 6 frustum pla     nes from the VP matrix (GLM column-major)
     auto extract = [&](float sign, int row) {

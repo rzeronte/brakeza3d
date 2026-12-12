@@ -49,6 +49,7 @@
 #include "../../../include/Loaders/ProjectLoader.h"
 #include "../../../include/Loaders/SceneLoader.h"
 #include "../../../include/Loaders/FBXLightLoader.h"
+#include "../../../include/GUI/Inspectors/Mesh3DAnimationGUI.h"
 
 namespace
 {
@@ -334,6 +335,8 @@ void GUIAddonMenu::MenuVideo()
     //}
 
     ImGui::MenuItem("Enable Frustum Culling", nullptr, &Config::get()->ENABLE_FRUSTUM_CULLING);
+
+    Mesh3DAnimationDrawerGUI::DrawAnimationLODSettings(kMenuLabelW, kMenuValueW);
 
     {
         GUIFields::Section sorting("Sorting", kMenuLabelW, kMenuValueW);
