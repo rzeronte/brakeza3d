@@ -7,7 +7,7 @@
 **A free, open source C++ game engine with Lua scripting, deferred OpenGL rendering and an integrated editor.**
 
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](https://www.gnu.org/licenses/gpl-3.0)
-[![Version](https://img.shields.io/badge/version-0.26.10-green.svg)](https://github.com/rzeronte/brakeza3d/releases)
+[![Version](https://img.shields.io/badge/version-0.26.12-green.svg)](https://github.com/rzeronte/brakeza3d/releases)
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux-lightgrey.svg)](https://brakeza.com/downloads)
 [![C++](https://img.shields.io/badge/C++-17-00599C.svg?logo=c%2B%2B)](https://isocpp.org/)
 
@@ -53,7 +53,7 @@ Candelabra is a real-time strategy game set in a dark, rain-soaked city carved u
 Brakeza3D was not designed around AI, but its choices happen to be what coding agents need:
 
 - **Everything is text:** projects, scenes and game data are JSON, gameplay is Lua, shaders are GLSL. Changes are reviewable in git.
-- **A documented scripting API** and a [`CLAUDE.md`](CLAUDE.md) file describing the architecture and conventions.
+- **A documented scripting API**, with the architecture and conventions described in the [documentation](https://brakeza.com/docs/getting-started/intro).
 - **Fast feedback with Lua:** write a script, run the game, look at the result, with no engine rebuild in the loop.
 - **Command-line parameters** (`--set name=value`) that turn the game into a scripted test, and a built-in profiler exposed to Lua that writes its numbers to a log.
 
@@ -65,8 +65,8 @@ More: [What you can build with Brakeza3D, and using it with AI agents](https://b
 
 | Platform | Package | Size |
 |---|---|---|
-| Windows 10/11 (amd64) | [Brakeza3D-x64-86-Windows-installer.exe](https://github.com/rzeronte/brakeza3d/releases/download/0.26.10/Brakeza3D-x64-86-Windows-installer.exe) | 220.7 MB |
-| Ubuntu/Debian (amd64) | [Brakeza3D-x64_86-Linux-installer.deb](https://github.com/rzeronte/brakeza3d/releases/download/0.26.10/Brakeza3D-x64_86-Linux-installer.deb) | 92.7 MB |
+| Windows 10/11 (amd64) | [Brakeza3D-x64-86-Windows-installer.exe](https://github.com/rzeronte/brakeza3d/releases/download/0.26.12/Brakeza3D-x64-86-Windows-installer.exe) | 188.6 MB |
+| Ubuntu/Debian (amd64) | [Brakeza3D-x64_86-Linux-installer.deb](https://github.com/rzeronte/brakeza3d/releases/download/0.26.12/Brakeza3D-x64_86-Linux-installer.deb) | 93.9 MB |
 
 All releases: [GitHub Releases](https://github.com/rzeronte/brakeza3d/releases) · [Downloads page](https://brakeza.com/downloads)
 
@@ -151,7 +151,7 @@ Dependencies and platform-specific guides: [full documentation](https://brakeza.
 
 ## Project status
 
-Brakeza3D is under active development (latest release: [0.26.10](https://github.com/rzeronte/brakeza3d/releases)). Some systems and APIs may change, and some features are still experimental. The [roadmap](https://brakeza.com/blog/2026-02-21-thanks-and-road-map) puts stabilizing the engine, exposing all of it to Lua and documenting the API first.
+Brakeza3D is under active development (latest release: [0.26.12](https://github.com/rzeronte/brakeza3d/releases/tag/0.26.12)). Some systems and APIs may change, and some features are still experimental. The [roadmap](https://brakeza.com/blog/2026-02-21-thanks-and-road-map) puts stabilizing the engine, exposing all of it to Lua and documenting the API first.
 
 | Use | Suitability |
 |---|---|
