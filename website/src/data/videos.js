@@ -19,6 +19,7 @@ export const videos = [
     },
     {
         id: 'LalaVkiNkdw',
+        thumbnailQuality: 'sddefault',
         slug: 'candelabra-in-game-trailer',
         name: 'Candelabra — In-Game Trailer | Real-time strategy built on a custom 3D engine',
         shortName: 'Candelabra — In-Game Trailer',
@@ -77,4 +78,6 @@ export const SITE_URL = 'https://brakeza.com';
 export const videoUrl = (v) => `${SITE_URL}/videos/${v.slug}`;
 export const embedUrl = (v) => `https://www.youtube.com/embed/${v.id}`;
 export const watchOnYoutubeUrl = (v) => `https://www.youtube.com/watch?v=${v.id}`;
-export const thumbnailUrl = (v) => `https://i.ytimg.com/vi/${v.id}/maxresdefault.jpg`;
+// YouTube no genera maxresdefault para todos los vídeos (p. ej. si se subió a menos de 1080p): ese vídeo
+// declara thumbnailQuality: 'sddefault' (o 'hqdefault').
+export const thumbnailUrl = (v) => `https://i.ytimg.com/vi/${v.id}/${v.thumbnailQuality || 'maxresdefault'}.jpg`;
