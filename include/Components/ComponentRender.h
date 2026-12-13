@@ -50,6 +50,7 @@
 #include "../OpenGL/ShaderOGLRect.h"
 #include "../OpenGL/ShaderOGLCircle2D.h"
 #include "../OpenGL/ShaderOGLRenderDeferred.h"
+#include "../OpenGL/ShaderOGLSurfaceMask.h"
 #include "../OpenGL/Quad/ShaderOGLLightPass.h"
 #include "../OpenGL/ShaderOGLShadowPass.h"
 #include "../OpenGL/Quad/ShaderOGLShadowPassDebugLight.h"
@@ -71,6 +72,7 @@ struct Shaders {
     ShaderOGLPoints *shaderOGLPoints = nullptr;
     ShaderOGLOutline *shaderOGLOutline = nullptr;
     ShaderOGLColor *shaderOGLColor = nullptr;
+    ShaderOGLSurfaceMask *shaderOGLSurfaceMask = nullptr;
     ShaderOGLParticles *shaderOGLParticles = nullptr;
     ShaderOGLDepthMap *shaderOGLDepthMap = nullptr;
     ShaderOGLBonesTransforms *shaderOGLBonesTransforms = nullptr;
@@ -144,6 +146,12 @@ class ComponentRender : public Component
     // pasada) lo repinta encima con el material por defecto sin animar. Mismo ciclo de vida que
     // opaqueQueue/pickingQueue -- vive solo dentro de un frame.
     std::vector<Mesh3D*> objectShaderQueue;
+
+    // Etiqueta de superficie (Mesh3D::surfaceMask): los Mesh3D con etiqueta > 0 se encolan en onUpdate y FlushSurfaceMaskQueue() los
+    // dibuja una vez acabado el G-Buffer. surfaceMaskDirty = la textura del frame anterior tiene contenido y hay que borrarla aunque
+    // este frame no haya ninguno.
+    std::vector<Mesh3D*> surfaceMaskQueue;
+    bool surfaceMaskDirty = false;
 
     // CameraBlock UBO (binding point 3; 0-2 los usan los UBOs de luces de ShaderOGLRenderForward).
     // Compartido por GBuffer/Render/Color: se rellena UNA vez por frame en vez de subir
@@ -295,6 +303,10 @@ public:
     void drawOutlineSubmesh(Object3D* obj, const std::string& submeshName, float r, float g, float b, float a, float thickness) const;
     // Tinte de color translúcido (a = opacidad del tinte) sobre un submesh, en la capa foreground.
     void drawFillSubmesh(Object3D* obj, const std::string& submeshName, float r, float g, float b, float a) const;
+    // Tinte translucido del cuerpo entero (Mesh3DAnimation con la pose horneada, o Mesh3D) en foreground, sin test de profundidad: se ve a traves de lo que lo tape
+    void drawFillObject(Object3D* obj, float r, float g, float b, float a) const;
+    // Contorno del cuerpo entero (Mesh3DAnimation o Mesh3D) en foreground, sin test de profundidad: se ve a traves de lo que lo tape
+    void drawOutlineObject(Object3D* obj, float r, float g, float b, float a, float thickness) const;
     void clearOutlineBatch() const;
     void drawOutlineSubmeshBatch(Object3D* obj, const std::string& submeshName, float r, float g, float b, float a, float thickness) const;
     void flushOutlines() const;
@@ -345,6 +357,8 @@ public:
     void FlushPickingQueue();
     void EnqueueObjectShaders(Mesh3D *o);
     void FlushObjectShaderQueue();
+    void EnqueueSurfaceMask(Mesh3D *o);
+    void FlushSurfaceMaskQueue();   // tras FlushEmissiveQueue: el G-Buffer ya esta completo y su profundidad es la definitiva
     void CreateCameraUBO();
     void UpdateCameraUBO() const;
     void resizeShadersFramebuffers() const;

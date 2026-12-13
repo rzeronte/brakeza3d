@@ -17,6 +17,8 @@
 #include <string>
 #include <vector>
 #include "../Misc/FilePaths.h"
+#include "Project.h"
+#include "../Misc/cJSON.h"
 
 class ProjectLoader
 {
@@ -31,7 +33,10 @@ class ProjectLoader
     static std::vector<SkippedProjectScript> skippedProjectScripts;
 
     static bool IsCliParamActive(const std::string &param);
+    static cJSON *BuildSettingsToJSON(const ProjectBuildSettings &b);
 public:
+    // Guarda solo la clave "build" del fichero de proyecto (no toca el resto)
+    static bool SaveBuildSettings(const FilePath::ProjectFile &filename, const ProjectBuildSettings &settings);
     ProjectLoader() = default;
 
     static void LoadProject(const FilePath::ProjectFile& filename);

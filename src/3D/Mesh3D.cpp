@@ -571,6 +571,12 @@ void Mesh3D::onUpdate()
         }
     }
 
+    // Etiqueta de superficie: mismas condiciones que el pase opaco (el pase de etiqueta solo se ve donde el G-Buffer pinto este mesh)
+    if (surfaceMask > 0.0f && !instanced && Config::get()->TRIANGLE_MODE_TEXTURIZED && !isTransparent()
+        && Config::get()->ENABLE_LIGHTS && enableLights && isRenderPipelineDefault()) {
+        render->EnqueueSurfaceMask(this);
+    }
+
     // Wireframe/Shading (debug) tocan GL_BLEND directamente sin pasar por la caché -- invalidar
     // tras usarlos, igual que con Outline. Points solo toca GL_POINT_SPRITE/
     // GL_VERTEX_PROGRAM_POINT_SIZE (confirmado), no hace falta.
@@ -1218,6 +1224,15 @@ void Mesh3D::FillOGLBuffers()
     }
 
     RegisterSubmeshPicking();
+}
+
+const GeometryLODLevel *Mesh3D::resolveGeometryLOD(size_t meshIdx, int level)
+{
+    if (level <= 0 || !sharedModel || meshIdx >= sharedModel->meshes.size()) return nullptr;
+    auto &shared = sharedModel->meshes[meshIdx];
+    if (!GeometryLOD::EnsureBuilt(shared.lod, shared.vertices, shared.normals, shared.uvs, nullptr)) return nullptr;
+    const int idx = std::min(level, static_cast<int>(shared.lod.levels.size())) - 1;
+    return &shared.lod.levels[idx];
 }
 
 void Mesh3D::RegisterSubmeshPicking()

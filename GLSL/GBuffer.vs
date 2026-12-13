@@ -8,6 +8,9 @@
  * License: GNU General Public License v3.0 (see LICENSE)
  */
 #version 330 core
+// Invariante: el pase de etiqueta de superficie (SurfaceMask.vs) compara su profundidad con la de este G-Buffer (GL_LEQUAL) y
+// necesita que ambos programas den exactamente el mismo gl_Position para la misma geometria.
+invariant gl_Position;
 layout (location = 0) in vec4 aPos;
 layout (location = 1) in vec3 aNormal;
 layout (location = 2) in vec2 aTexCoords;

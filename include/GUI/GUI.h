@@ -138,6 +138,7 @@ namespace GUIType
         THREADS,
         BROWSER,
         UI_MANAGER,
+        PROJECT_BUILD,
     };
 
     struct WindowGUI {

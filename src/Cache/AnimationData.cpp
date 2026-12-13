@@ -27,6 +27,8 @@ AnimationData::~AnimationData()
 
         if (glIsBuffer(m.vertexBoneDataBuffer))
             glDeleteBuffers(1, &m.vertexBoneDataBuffer);
+
+        GeometryLOD::Release(m.lod);
     }
 }
 

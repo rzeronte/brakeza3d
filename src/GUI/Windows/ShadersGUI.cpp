@@ -190,7 +190,8 @@ void ShadersGUI::DrawShaderConfigVarsTable(EditableOpenShaderFile &file)
                           dataType == ShaderOpenGLCustomDataType::SCENE ||
                           dataType == ShaderOpenGLCustomDataType::TEXTURE2D ||
                           dataType == ShaderOpenGLCustomDataType::DIFFUSE ||
-                          dataType == ShaderOpenGLCustomDataType::SPECULAR;
+                          dataType == ShaderOpenGLCustomDataType::SPECULAR ||
+                          dataType == ShaderOpenGLCustomDataType::GSURFACE;
 
         // Solo calcular ancho si NO es interno
         if (!isInternal) {
@@ -232,7 +233,8 @@ void ShadersGUI::DrawShaderConfigVarsTable(EditableOpenShaderFile &file)
                           dataType == ShaderOpenGLCustomDataType::SCENE ||
                           dataType == ShaderOpenGLCustomDataType::TEXTURE2D ||
                           dataType == ShaderOpenGLCustomDataType::DIFFUSE ||
-                          dataType == ShaderOpenGLCustomDataType::SPECULAR;
+                          dataType == ShaderOpenGLCustomDataType::SPECULAR ||
+                          dataType == ShaderOpenGLCustomDataType::GSURFACE;
 
         if (!isInternal) {
             // Posicionar el control en la posición calculada

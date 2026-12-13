@@ -13,7 +13,7 @@
 // LOD de animación: las mallas animadas pequeñas en pantalla recalculan su pose (jerarquía de huesos + matrices) menos veces por
 // segundo. El reloj de la animación NO se toca (corre cada frame: isAnimationEnds(), muertes, etc. siguen exactos); lo único que
 // se reutiliza entre dos evaluaciones es la última pose. Se decide por el tamaño proyectado del objeto en pantalla, así que
-// funciona igual con cámara cenital, en tercera persona o con zoom.
+// funciona igual con cámara cenital (RTS), en tercera persona o con zoom.
 //
 // Ajustes globales (menú Render > Animation LOD, bloque "animationLOD" del JSON del proyecto, tabla Lua AnimationLOD) y un modo por
 // objeto (inspector de Mesh3DAnimation, obj:setAnimLODMode). Apagado por defecto: sin tocar nada el motor se comporta como siempre.
@@ -31,7 +31,7 @@ struct AnimationLODSettings
 enum class AnimLODMode : int
 {
     Auto = 0,   // sigue los ajustes globales
-    Off  = 1    // este objeto se anima siempre a pleno ritmo (personaje principal, cinemáticas)
+    Off  = 1    // este objeto se anima siempre a pleno ritmo (héroe, protagonistas, cinemáticas)
 };
 
 enum class AnimLODTier : int

@@ -13,6 +13,72 @@
 #include "../../../include/GUI/GUIManager.h"
 #include "../../../include/GUI/Windows/FileSystemGUI.h"
 #include "../../../include/GUI/Widgets/GUIFields.h"
+#include "../../../include/Components/ComponentRender.h"
+#include "../../../include/Config.h"
+
+void Mesh3DGUI::DrawGeometryLODSettings(float labelWidth, float valueWidth)
+{
+    auto &c = GeometryLOD::settings;
+    GUIFields::Section lod("Geometry LOD", labelWidth, valueWidth);
+    if (!lod) return;
+
+    GUIFields::Check("Enabled", &c.enabled,
+        "Meshes and animated meshes that are small on screen are drawn with a simplified version of their geometry (generated automatically "
+        "the first time they are needed and shared by every instance of the same model). Only the main color pass is affected: picking, "
+        "shadows and object shader chains keep the original mesh. Saved with the project (geometryLOD). Per object: Mesh3D inspector > GEOMETRY LOD.");
+    if (!c.enabled) ImGui::BeginDisabled();
+
+    bool settingsChanged = false;   // cambia la malla generada: hay que regenerar
+    bool thresholdsChanged = false;
+    settingsChanged |= GUIFields::Int("Levels", &c.levels, 0.1f, 1, GEOMETRY_LOD_MAX_LEVELS, "%d",
+        "Simplified levels above the original mesh (LOD 1..N).");
+    for (int i = 0; i < GEOMETRY_LOD_MAX_LEVELS; i++) {
+        if (i >= c.levels) break;
+        const std::string n = std::to_string(i + 1);
+        // Una sola fila por nivel: "below" (px) y "keeps" (% de triángulos)
+        GUIFields::Row(("LOD " + n).c_str(),
+            "below: on-screen size (render resolution) under which this level is used.\n"
+            "keeps: share of the original triangles this level keeps (changing it regenerates the levels).");
+        const float w = (ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x) * 0.5f;
+        ImGui::SetNextItemWidth(w);
+        thresholdsChanged |= ImGui::DragFloat("##below", &c.px[i], 1.0f, 1.0f, 4000.0f, "below %.0f px");
+        UndoManager::get().onFieldItem();
+        ImGui::SameLine();
+        float pct = c.ratio[i] * 100.0f;
+        ImGui::SetNextItemWidth(-FLT_MIN);
+        if (ImGui::DragFloat("##keeps", &pct, 0.5f, 2.0f, 95.0f, "keeps %.0f %%")) {
+            c.ratio[i] = pct / 100.0f;
+            settingsChanged = true;
+        }
+    }
+    float errPct = c.maxError * 100.0f;
+    if (GUIFields::Float("Max error", &errPct, 0.1f, 0.1f, 50.0f, "%.1f %%",
+            "Largest geometric deviation allowed for LOD1, relative to the submesh size (LOD2 allows x2.5 and LOD3 x6.25). Lower = the levels keep more triangles to stay faithful.")) {
+        c.maxError = errPct / 100.0f;
+        settingsChanged = true;
+    }
+    settingsChanged |= GUIFields::Int("Min triangles", &c.minTriangles, 1.0f, 4, 100000, "%d",
+        "Submeshes with fewer triangles than this are never simplified.");
+    float hys = c.hysteresis * 100.0f;
+    if (GUIFields::Float("Hysteresis", &hys, 0.5f, 0.0f, 90.0f, "%.0f %%", "Margin to go back to a more detailed level, so objects do not flicker between two levels.")) {
+        c.hysteresis = hys / 100.0f;
+        thresholdsChanged = true;
+    }
+    GUIFields::Float("Build budget", &c.buildBudgetMs, 0.5f, 0.5f, 100.0f, "%.1f ms",
+        "Maximum time per frame spent generating levels. Until a model is ready it is drawn with its original mesh.");
+    if (settingsChanged) { GeometryLOD::Sanitize(); GeometryLOD::Invalidate(); }
+    else if (thresholdsChanged) GeometryLOD::Sanitize();
+    if (ImGui::Button("Regenerate levels")) GeometryLOD::Invalidate();
+    if (!c.enabled) ImGui::EndDisabled();
+
+    const auto &st = GeometryLOD::stats;
+    GUIFields::Text("Last frame", "%d original | %d LOD1 | %d LOD2 | %d LOD3 | %d LOD4 | %d forced", st.objects[0], st.objects[1], st.objects[2], st.objects[3], st.objects[4], st.forced);
+    if (st.trianglesFull > 0) {
+        GUIFields::Text("Triangles", "%lld drawn of %lld  (%lld%% saved)", st.trianglesDrawn, st.trianglesFull,
+            100 - 100 * st.trianglesDrawn / st.trianglesFull);
+    }
+    GUIFields::Text("Generated", "%d levels in %.2f s", GeometryLOD::levelsBuilt, GeometryLOD::buildSecondsTotal);
+}
 
 void Mesh3DGUI::DrawPropertiesGUI(Mesh3D *o)
 {
@@ -37,11 +103,59 @@ void Mesh3DGUI::DrawPropertiesGUI(Mesh3D *o)
                 if (!o->emissionEnabled) ImGui::BeginDisabled();
                 GUIFields::Slider("Emission intensity", &o->emissionIntensity, 0.0f, 1.0f);
                 if (!o->emissionEnabled) ImGui::EndDisabled();
+                GUIFields::Slider("Surface mask", &o->surfaceMask, 0.0f, 1.0f, "%.2f", "Per-object tag (0 = none) written to the G-Buffer surface mask after the geometry pass, only where this mesh is what is visible. Screen shaders read it with the 'gsurface' data type; what each value means is up to the shader. Static meshes without instances only.");
                 GUIFields::EndSection();
             }
             ImGui::TreePop();
         }
         ImGui::Separator();
+
+        {
+            GUIFields::Section lod("GEOMETRY LOD");
+            if (lod) {
+                static const char *modeNames[] = { "Auto (global settings)", "Always original mesh" };
+                int mode = static_cast<int>(o->getGeometryLODMode());
+                if (GUIFields::Combo("Mode", &mode, modeNames, IM_ARRAYSIZE(modeNames),
+                        "Auto: this object follows Geometry LOD (Render menu). Always original mesh: it is never simplified (hero, cutscene characters).")) {
+                    o->setGeometryLODMode(mode == 1 ? GeometryLODMode::Off : GeometryLODMode::Auto);
+                }
+                if (!GeometryLOD::settings.enabled) {
+                    GUIFields::Text("State", "%s", "Geometry LOD is off (Render menu)");
+                } else if (o->hasInstances()) {
+                    GUIFields::Text("State", "%s", "Not applied to instanced meshes");
+                } else {
+                    // El nivel solo lo decide el pase de color diferido; el tamaño en pantalla se calcula aquí, en vivo
+                    const bool viaQueue = Config::get()->ENABLE_LIGHTS && o->isEnableLights() && o->isRenderPipelineDefault()
+                                          && Config::get()->TRIANGLE_MODE_TEXTURIZED && !o->isTransparent();
+                    GUIFields::Text("Screen size", "%.0f px", GeometryLOD::ProjectedPixels(o));
+                    if (!viaQueue) {
+                        GUIFields::Text("Level", "%s", "n/a (not drawn through the deferred queue: lights, pipeline or transparency)");
+                    } else if (o->getGeometryLODMode() == GeometryLODMode::Off) {
+                        GUIFields::Text("Level", "%s", "original mesh (mode Off)");
+                    } else {
+                        GUIFields::Text("Level", o->getGeometryLODLevel() == 0 ? "original mesh" : "LOD %d", o->getGeometryLODLevel());
+                    }
+                    int shown = 0, total = 0;
+                    for (size_t i = 0; i < o->getMeshData().size(); i++) {
+                        total += static_cast<int>(o->getMeshData()[i].vertices.size() / 3);
+                        const auto *lv = o->getGeometryLODLevel() > 0 ? o->resolveGeometryLOD(i, o->getGeometryLODLevel()) : nullptr;
+                        shown += lv ? lv->triangles : static_cast<int>(o->getMeshData()[i].vertices.size() / 3);
+                    }
+                    GUIFields::Text("Triangles", "%d of %d", shown, total);
+                    // Triángulos de cada nivel (suma de todos los submeshes); un submesh sin ese nivel cuenta con el último que tiene
+                    std::string perLevel = "orig " + std::to_string(total);
+                    for (int k = 1; k <= GeometryLOD::settings.levels; k++) {
+                        int sum = 0;
+                        for (size_t i = 0; i < o->getMeshData().size(); i++) {
+                            const auto *lv = o->resolveGeometryLOD(i, k);
+                            sum += lv ? lv->triangles : static_cast<int>(o->getMeshData()[i].vertices.size() / 3);
+                        }
+                        perLevel += " | LOD" + std::to_string(k) + " " + std::to_string(sum);
+                    }
+                    GUIFields::Text("Per level", "%s", perLevel.c_str());
+                }
+            }
+        }
         if (ImGui::TreeNodeEx("Mesh information", ImGuiTreeNodeFlags_SpanFullWidth | ImGuiTreeNodeFlags_FramePadding)) {
             ImGui::Spacing();
             ImGui::Image(FileSystemGUI::Icon(IconGUI::FOLDER), GUIType::Sizes::ICONS_BROWSERS);

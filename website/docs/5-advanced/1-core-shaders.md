@@ -64,8 +64,6 @@ These shaders handle the rendering of 3D objects in the scene.
 
 | Shader | Files | Description |
 |--------|-------|-------------|
-| **DeepOfField** | `DeepOfField.vs` / `DeepOfField.fs` | Depth of field blur effect based on distance from focus |
-| **FOG** | `FOG.vs` / `FOG.fs` | Distance-based fog effect |
 | **Tint** | `Tint.vs` / `Tint.fs` | Applies a color tint with alpha blending to the entire screen |
 
 ## Animation Shaders

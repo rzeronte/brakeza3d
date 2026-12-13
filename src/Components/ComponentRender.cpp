@@ -8,6 +8,7 @@
  * License: GNU General Public License v3.0 (see LICENSE)
  */
 #include "../../include/Render/ProfilerZones.h"
+#include "../../include/Render/GeometryLOD.h"
 #include "imgui.h"
 #include <algorithm>
 #include <chrono>
@@ -118,6 +119,7 @@ void ComponentRender::RegisterShaders()
     shaders.shaderOGLPoints = new ShaderOGLPoints();
     shaders.shaderOGLOutline = new ShaderOGLOutline();
     shaders.shaderOGLColor = new ShaderOGLColor();
+    shaders.shaderOGLSurfaceMask = new ShaderOGLSurfaceMask();
     shaders.shaderOGLParticles = new ShaderOGLParticles();
     shaders.shaderOGLDepthMap = new ShaderOGLDepthMap();
     shaders.shaderOGLBonesTransforms = new ShaderOGLBonesTransforms();
@@ -146,6 +148,7 @@ void ComponentRender::RegisterShaders()
         allShaders.push_back(shaders.shaderOGLPoints);
         allShaders.push_back(shaders.shaderOGLOutline);
         allShaders.push_back(shaders.shaderOGLColor);
+        allShaders.push_back(shaders.shaderOGLSurfaceMask);
         allShaders.push_back(shaders.shaderOGLParticles);
         allShaders.push_back(shaders.shaderOGLDepthMap);
         allShaders.push_back(shaders.shaderOGLBonesTransforms);
@@ -384,6 +387,7 @@ void ComponentRender::updateFrustum()
     lodProjScale = proj[1][1] * static_cast<float>(Components::get()->Window()->getHeightRender());
     lodProjOrtho = proj[3][3] == 1.0f;
     Mesh3DAnimation::LodBeginFrame();
+    GeometryLOD::BeginFrame();
 
     // Gribb-Hartmann: extract 6 frustum pla     nes from the VP matrix (GLM column-major)
     auto extract = [&](float sign, int row) {
@@ -478,6 +482,15 @@ void ComponentRender::onUpdateSceneObjects(std::vector<Object3D*> &sceneObjects)
     }
     Profiler::EndMeasure(Profiler::get()->getComponentMeasures(), "Scripts");
 
+    // CrowdSolver: tras TODOS los scripts (globales y de objeto) separa los agentes con las posiciones finales de este fotograma;
+    // antes corria con los scripts globales y corregia el movimiento de las unidades con UnitController un fotograma tarde.
+    if (Components::get()->Scripting()->getStateLUAScripts() == Config::LUA_PLAY) {
+        auto &measures = Profiler::get()->getComponentMeasures();
+        Profiler::StartMeasure(measures, "CrowdStep");
+        Brakeza::get()->getCrowd().step(Brakeza::get()->getScriptDeltaTime());
+        Profiler::EndMeasure(measures, "CrowdStep");
+    }
+
     // Pasada 2: render solo para objetos visibles (scripts ya ejecutados, no se repiten)
     Profiler::StartMeasure(Profiler::get()->getComponentMeasures(), "GBuffer");
     Profiler::get()->StartGpuMeasure("GBuffer");
@@ -518,6 +531,7 @@ void ComponentRender::onUpdateSceneObjects(std::vector<Object3D*> &sceneObjects)
     { BZ_ZONE_N("GBuffer: FlushObjectShaderQueue"); Components::get()->Render()->FlushObjectShaderQueue(); }
     // Emisivos SIEMPRE los últimos en escribir el G-Buffer -- ver comentario de FlushEmissiveQueue.
     { BZ_ZONE_N("GBuffer: FlushEmissiveQueue"); Components::get()->Render()->FlushEmissiveQueue(); }
+    { BZ_ZONE_N("GBuffer: FlushSurfaceMaskQueue"); Components::get()->Render()->FlushSurfaceMaskQueue(); }
     Components::get()->Render()->RestoreDefaultRenderState();
     // Fase 4b: picking (MOUSE_CLICK_SELECT_OBJECT3D) se encoló igual que el G-Buffer -- se dibuja
     // aquí, agrupado. Va después de RestoreDefaultRenderState() a propósito: escribe en su propio
@@ -1264,6 +1278,38 @@ void ComponentRender::drawFillSubmesh(Object3D* obj, const std::string& submeshN
     }
 }
 
+void ComponentRender::drawFillObject(Object3D* obj, float r, float g, float b, float a) const
+{
+    if (!obj || !obj->isEnabled()) return;
+    UpdateCameraUBO();   // ver drawOutlineSubmesh
+    const GLuint fbo = Components::get()->Window()->getForegroundFramebuffer();
+    if (auto* anim = dynamic_cast<Mesh3DAnimation*>(obj)) {
+        // mismo criterio que el flash de Mesh3DAnimation::onUpdate: pose horneada (feedbackBuffer)
+        for (const auto& mm : anim->getMeshData()) {
+            shaders.shaderOGLColor->RenderTint(anim->getModelMatrix(), mm.feedbackBuffer, mm.uvBuffer, mm.feedbackNormalBuffer,
+                static_cast<int>(mm.vertices.size()), Color(r, g, b, 1.0f), a, fbo, 0, 0);
+        }
+    } else if (auto* mesh = dynamic_cast<Mesh3D*>(obj)) {
+        for (const auto& mm : mesh->getMeshData()) {
+            shaders.shaderOGLColor->RenderTint(mesh->getModelMatrix(), mm.vertexBuffer, mm.uvBuffer, mm.normalBuffer,
+                static_cast<int>(mm.vertices.size()), Color(r, g, b, 1.0f), a, fbo, mm.indexBuffer, mm.indexCount);
+        }
+    }
+    const_cast<ComponentRender*>(this)->InvalidateRenderStateCache();   // RenderTint toca blend/depth por su cuenta (la funcion es const para Lua)
+}
+
+void ComponentRender::drawOutlineObject(Object3D* obj, float r, float g, float b, float a, float thickness) const
+{
+    if (!obj || !obj->isEnabled()) return;
+    UpdateCameraUBO();   // ver drawOutlineSubmesh
+    const GLuint fbo = Components::get()->Window()->getForegroundFramebuffer();
+    if (auto* anim = dynamic_cast<Mesh3DAnimation*>(obj)) {
+        shaders.shaderOGLOutline->drawOutline(anim, Color(r, g, b, a), thickness, fbo);
+    } else if (auto* mesh = dynamic_cast<Mesh3D*>(obj)) {
+        shaders.shaderOGLOutline->drawOutline(mesh, Color(r, g, b, a), thickness, fbo);
+    }
+}
+
 void ComponentRender::clearOutlineBatch() const
 {
     shaders.shaderOGLOutline->clearOutlineBatch();
@@ -1745,12 +1791,14 @@ void ComponentRender::RestoreDefaultRenderState()
 
 // Fase 3 (Etapa 1 estático + Etapa 2 animado): un RenderQueueEntry por submesh visible, en vez
 // de dibujar al instante como hacía ShaderOGLRenderDeferred::renderMesh(). useFeedbackBuffer=true
-// (Mesh3DAnimation) ya NO usa feedbackBuffer aquí (instancing con skinning) -- ver el comentario dentro de la función. indexBuffer/indexCount se fuerzan a 0
+// (Mesh3DAnimation) ya NO usa feedbackBuffer aquí (Fase 1 de instancing con skinning, ver
+// .claude/plans) -- ver el comentario dentro de la función. indexBuffer/indexCount se fuerzan a 0
 // para unidades animadas porque su geometría quedó fuera del EBO deduplicado en Fase 2.2.
 void ComponentRender::EnqueueOpaque(Mesh3D *o, bool useFeedbackBuffer, GLuint fbo)
 {
     // useFeedbackBuffer==true solo lo pasa Mesh3DAnimation::onUpdate() -- se reutiliza como señal
-    // de "esto es una unidad animada" para el camino de instancing con skinning (instancing con skinning): en vez del feedbackBuffer horneado por-instancia (que bloqueaba el batching
+    // de "esto es una unidad animada" para el camino de instancing con skinning (Fase 1, ver
+    // .claude/plans): en vez del feedbackBuffer horneado por-instancia (que bloqueaba el batching
     // porque nunca coincide entre instancias), se encola el vertexBuffer COMPARTIDO (bind-pose,
     // Fase 2.1) más las matrices de huesos de este frame, ya calculadas por UpdateOpenGLBones()
     // (que corre antes en Mesh3DAnimation::onUpdate(), sin coste CPU nuevo aquí). feedbackBuffer
@@ -1770,6 +1818,8 @@ void ComponentRender::EnqueueOpaque(Mesh3D *o, bool useFeedbackBuffer, GLuint fb
     const auto& textures = o->getModelTextures();
     const auto& specTextures = o->getModelSpecularTextures();
     const auto& meshData = o->getMeshData();
+    // LOD de geometría (ver GeometryLOD.h): nivel de este objeto. Con instancias no se aplica (cada instancia está a una distancia).
+    const int geoLevel = instanced ? 0 : GeometryLOD::SelectLevel(o);
     for (size_t meshIdx = 0; meshIdx < meshData.size(); meshIdx++) {
         const auto& m = meshData[meshIdx];
         if (!m.visibleInFrustum) continue;
@@ -1779,21 +1829,25 @@ void ComponentRender::EnqueueOpaque(Mesh3D *o, bool useFeedbackBuffer, GLuint fb
         auto* specTex = specTextures[m.materialIndex];
         if (!tex || !specTex) continue;
 
+        const GeometryLODLevel* lod = geoLevel > 0 ? o->resolveGeometryLOD(meshIdx, geoLevel) : nullptr;
+        GeometryLOD::statsCur.trianglesFull += static_cast<long long>(m.vertices.size() / 3);
+        GeometryLOD::statsCur.trianglesDrawn += lod ? lod->triangles : static_cast<long long>(m.vertices.size() / 3);
+
         RenderQueueEntry entry;
         entry.o = o;
         entry.texId = tex->getOGLTextureID();
         entry.specTexId = specTex->getOGLTextureID();
-        entry.vertexBuffer = m.vertexBuffer;
-        entry.uvBuffer = m.uvBuffer;
-        entry.normalBuffer = m.normalBuffer;
-        entry.size = static_cast<int>(m.vertices.size());
+        entry.vertexBuffer = lod ? lod->vertexBuffer : m.vertexBuffer;
+        entry.uvBuffer = lod ? lod->uvBuffer : m.uvBuffer;
+        entry.normalBuffer = lod ? lod->normalBuffer : m.normalBuffer;
+        entry.size = lod ? lod->vertexCount : static_cast<int>(m.vertices.size());
         entry.alpha = o->getAlpha();
         const bool subEmissive = emissive && o->isMaterialEmissive(m.materialIndex);
         auto &queue = subEmissive ? emissiveQueue : opaqueQueue;
         entry.emission = subEmissive ? o->getEmissionIntensity() : 0.0f;
         entry.fbo = fbo;
-        entry.indexBuffer = anim ? 0 : m.indexBuffer;
-        entry.indexCount = anim ? 0 : m.indexCount;
+        entry.indexBuffer = anim ? 0 : (lod ? lod->indexBuffer : m.indexBuffer);
+        entry.indexCount = anim ? 0 : (lod ? lod->indexCount : m.indexCount);
         if (instanced) entry.instances = &o->getVisibleInstances();
         if (anim) {
             const auto& boneCache = anim->getBoneTransformCache(meshIdx);
@@ -1802,7 +1856,7 @@ void ComponentRender::EnqueueOpaque(Mesh3D *o, bool useFeedbackBuffer, GLuint fb
             // evita un renderInstancedSkinned con bonesPerInstance<=0 que no dibujaría nada).
             if (!boneCache.empty()) {
                 entry.isSkinned = true;
-                entry.vertexBoneDataBuffer = m.vertexBoneDataBuffer;
+                entry.vertexBoneDataBuffer = lod ? lod->vertexBoneDataBuffer : m.vertexBoneDataBuffer;
                 entry.boneMatrices = &boneCache;
                 entry.boneCount = static_cast<int>(boneCache.size());
             }
@@ -1956,6 +2010,43 @@ void ComponentRender::FlushEmissiveQueue()
 void ComponentRender::EnqueueObjectShaders(Mesh3D *o)
 {
     objectShaderQueue.push_back(o);
+}
+
+// Etiqueta de superficie (Mesh3D::surfaceMask, 0..1): un pase propio DESPUES de todo el G-Buffer, en el mismo FBO, con
+// COLOR_ATTACHMENT4 (R8) como unico draw buffer y la profundidad del G-Buffer en solo lectura (GL_LEQUAL, sin escribir). Asi un objeto
+// que tape al etiquetado deja ese pixel a 0, sin que ningun otro escritor del G-Buffer tenga que saber de la etiqueta. Sin etiquetados
+// no se dibuja nada; solo el frame siguiente a tener alguno borra la textura.
+void ComponentRender::EnqueueSurfaceMask(Mesh3D *o)
+{
+    surfaceMaskQueue.push_back(o);
+}
+
+void ComponentRender::FlushSurfaceMaskQueue()
+{
+    if (surfaceMaskQueue.empty() && !surfaceMaskDirty) return;
+
+    auto *window = Components::get()->Window();
+    const auto &gBuffer = window->getGBuffer();
+    glBindFramebuffer(GL_FRAMEBUFFER, gBuffer.FBO);   // bind explicito: glDrawBuffers es estado DEL FBO y la cache de FBO puede estar desfasada
+    setLastFrameBufferUsed(gBuffer.FBO);
+    glViewport(0, 0, window->getWidthRender(), window->getHeightRender());
+
+    static const GLenum maskOnly[1] = { GL_COLOR_ATTACHMENT4 };
+    static const GLenum gBufferAttachments[3] = { GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1, GL_COLOR_ATTACHMENT2 };
+    static const GLfloat zero[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
+
+    glDrawBuffers(1, maskOnly);
+    glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+    glClearBufferfv(GL_COLOR, 0, zero);   // indice 0 = el unico draw buffer activo = gBuffer.surfaceMask
+
+    for (auto *o : surfaceMaskQueue) {
+        shaders.shaderOGLSurfaceMask->renderMesh(o, o->getSurfaceMask());
+    }
+
+    glDrawBuffers(3, gBufferAttachments);   // estado normal del G-Buffer
+    surfaceMaskDirty = !surfaceMaskQueue.empty();
+    surfaceMaskQueue.clear();
+    InvalidateRenderStateCache();
 }
 
 // Ver comentario de EnqueueObjectShaders. Nada que agrupar/instanciar aquí -- cada Mesh3D con

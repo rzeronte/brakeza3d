@@ -1,0 +1,1 @@
+meshoptimizer 1.3 (zeux/meshoptimizer @67a14bf), MIT. Solo: simplifier, indexgenerator, vcacheoptimizer, allocator.

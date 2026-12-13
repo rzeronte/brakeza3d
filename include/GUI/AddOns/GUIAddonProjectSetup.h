@@ -11,6 +11,7 @@
 
 #include <string>
 #include "../../Loaders/SceneLoader.h"
+#include "../../Loaders/Project.h"
 
 class GUIAddonProjectSetup {
 public:
@@ -40,7 +41,14 @@ public:
 
     // Project edit popup
     static void DrawProjectEditPopup();
+    static void DrawProjectBuildTab(Project *project);
+    static void DrawWinProjectBuild();
     static bool openPopupEditProject;
+    // Copias de trabajo del popup (se aplican al pulsar Save)
+    static float editGravity[3];
+    static int editResWidth, editResHeight;
+    static bool editResLocked;
+    static float editVolumeFX, editVolumeMusic;
 
     // Special save popup: choose which parts of a scene file are overwritten
     static void DrawSpecialSavePopup();

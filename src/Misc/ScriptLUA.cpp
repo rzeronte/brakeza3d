@@ -44,7 +44,7 @@ ScriptLUA::ScriptLUA(const std::string& name, const std::string &codeScript, con
     name(name)
 {
     LOG_MESSAGE("Loading LUA Script (%s, %s)", codeScript.c_str(), fileTypes.c_str());
-    if (!Tools::FileExists(scriptFilename.c_str()) || !Tools::FileExists(fileTypes.c_str())) {
+    if (!Tools::FileExists(ScriptDataCache::CodePath(scriptFilename).c_str()) || !Tools::FileExists(fileTypes.c_str())) {
         LOG_ERROR("[ScriptLUA] The script cannot be loaded. Files are missing.");
         LOG_ERROR("[ScriptLUA] Trying to load '%s' and '%s'", scriptFilename.c_str(), fileTypes.c_str());
         scriptFilename.clear(); fileTypes.clear();
@@ -61,7 +61,7 @@ ScriptLUA::ScriptLUA(const std::string& name, const std::string &codeFile, const
     name(name)
 {
     LOG_MESSAGE("Loading LUA Script (%s, %s)", codeFile.c_str(), fileTypes.c_str());
-    if (!Tools::FileExists(codeFile.c_str()) || !Tools::FileExists(fileTypes.c_str())) {
+    if (!Tools::FileExists(ScriptDataCache::CodePath(codeFile).c_str()) || !Tools::FileExists(fileTypes.c_str())) {
         LOG_ERROR("[ScriptLUA] The script cannot be loaded. Files are missing.");
         LOG_ERROR("[ScriptLUA] Trying to load '%s' and '%s'", codeFile.c_str(), fileTypes.c_str());
         this->scriptFilename.clear(); fileTypes.clear();

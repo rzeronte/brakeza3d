@@ -28,6 +28,8 @@ public:
 
     static void Draw(GUIManager *gui);
     static void MenuBrakeza3D();
+    static void MenuProject();
+    static void ProjectConfirmModal();
     static void MenuEdit();
     static void MenuScriptControls();
     static void MenuAddObject();

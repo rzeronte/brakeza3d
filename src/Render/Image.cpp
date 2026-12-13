@@ -255,7 +255,11 @@ GLuint Image::MakeOGLImage(const SDL_Surface *surfaceTTF, bool mipmaps)
     const SDL_Surface* uploadSurf = surfaceTTF;
     SDL_Surface* converted  = nullptr;
     const Uint8 srcBpp = surfaceTTF->format->BytesPerPixel;
-    if (srcBpp != 3 && srcBpp != 4) {
+    // Una surface RGB (3 bpp) de SDL trae las filas rellenadas a 4 bytes (pitch = ceil(w*3/4)*4). Con un ancho cuyo w*3 no es multiplo de 4 (p. ej. 1254:
+    // 3762 -> pitch 3764) y GL_UNPACK_ALIGNMENT = 1 (abajo), GL lee las filas SIN relleno y la imagen sale desplazada fila a fila (cizalla / basura / blanco).
+    // Se convierte a RGBA32, que siempre esta compacta, cuando el pitch no coincide con w*bpp.
+    const bool paddedRows = (surfaceTTF->pitch != surfaceTTF->w * (int)srcBpp);
+    if ((srcBpp != 3 && srcBpp != 4) || paddedRows) {
         converted = SDL_ConvertSurfaceFormat(const_cast<SDL_Surface*>(surfaceTTF), SDL_PIXELFORMAT_RGBA32, 0);
         if (!converted) {
             LOG_ERROR("[Image] MakeOGLImage: SDL_ConvertSurfaceFormat failed for bpp=%u: %s",

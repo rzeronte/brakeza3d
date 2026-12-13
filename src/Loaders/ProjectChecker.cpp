@@ -245,10 +245,10 @@ void ProjectChecker::DrawInformationTable() const
 
 void ProjectChecker::DrawScriptsTable() const
 {
-    // Cabecera desplegable (abierta por defecto): con muchos scripts la ventana se hace muy larga.
+    // Cabecera desplegable (plegada por defecto): con muchos scripts la ventana se hace muy larga.
     // Lo que va tras "###" es el id estable: el recuento del texto puede cambiar sin perder el estado.
     std::string labelScripts = "Project Scripts (" + std::to_string(status.scripts.size()) + ")###proj_scripts";
-    if (!ImGui::CollapsingHeader(labelScripts.c_str(), ImGuiTreeNodeFlags_DefaultOpen)) return;
+    if (!ImGui::CollapsingHeader(labelScripts.c_str())) return;
 
     if (status.scripts.empty()) {
         Drawable::WarningMessage("No scripts in project");
@@ -285,7 +285,7 @@ void ProjectChecker::DrawScenesTable() const
     std::string labelScenes = "Project Scenes (" + std::to_string(status.scenes.size()) + ")";
     if (missingScenes > 0) labelScenes += "  -  " + std::to_string(missingScenes) + " missing";   // visible aunque esté plegada
     labelScenes += "###proj_scenes";
-    if (!ImGui::CollapsingHeader(labelScenes.c_str(), ImGuiTreeNodeFlags_DefaultOpen)) return;
+    if (!ImGui::CollapsingHeader(labelScenes.c_str())) return;
 
     if (status.scenes.empty()) {
         Drawable::WarningMessage("No scenes in project");
@@ -328,7 +328,7 @@ void ProjectChecker::DrawWinProjectInfo() const
 {
     if (!loaded) return;
 
-    ImGui::PushStyleVar(ImGuiStyleVar_CellPadding, ImVec2(8.0f, 10.0f));
+    ImGui::PushStyleVar(ImGuiStyleVar_CellPadding, ImVec2(6.0f, 3.0f));
 
     DrawInformationTable();
     DrawScriptsTable();

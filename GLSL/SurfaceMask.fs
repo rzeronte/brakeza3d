@@ -7,19 +7,14 @@
  * Copyright (C) 2018-2026 Eduardo Rodríguez Álvarez
  * License: GNU General Public License v3.0 (see LICENSE)
  */
+#version 330 core
 
-#ifndef SDL2_3D_ENGINE_LINE2D_H
-#define SDL2_3D_ENGINE_LINE2D_H
+// Escribe la etiqueta del objeto (0..1) en la textura R8 de GBuffer.surfaceMask (draw buffer 0 = COLOR_ATTACHMENT4 durante este pase).
+out vec4 FragColor;
 
-#include "Point2D.h"
+uniform float surfaceMask;
 
-class Line2D {
-    int x1, y1, x2, y2 = 0;
-    bool debug = false;
-public:
-    Line2D(int, int, int, int);
-    [[nodiscard]] Point2D middlePoint() const;
-};
-
-
-#endif //SDL2_3D_ENGINE_LINE2D_H
+void main()
+{
+    FragColor = vec4(surfaceMask, 0.0, 0.0, 1.0);
+}

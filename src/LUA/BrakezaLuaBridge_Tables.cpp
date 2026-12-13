@@ -178,11 +178,14 @@ void LUAIntegrationTables(sol::state &lua)
 
     // Resolución de solapes entre agentes (ver CrowdSolver.h). Genérico: radio + prioridad + capas.
     //   Crowd.add(obj, radius [, priority=-1 (auto: parado resiste, en marcha cede)] [, layer=1] [, collidesWith=0xFFFFFFFF])
+    //   Crowd.addHazard(obj, semilargo, semiancho [, collidesWith] [, rumboX, rumboZ])  -- amenaza movil (coche): el solver aparta a quien va a ser alcanzado
     //   Crowd.remove(obj)   Crowd.setPriority(obj, p)   Crowd.setRadius(obj, r)   Crowd.has(obj)   Crowd.clear()
     //   Crowd.configure{ iterations=, maxPushSpeed=, stiffness=, margin=, enabled=, autoStillSpeed=, autoStillDelay=,
-    //                    autoMovingPriority=, autoStillPriority= }
+    //                    autoMovingPriority=, autoStillPriority=,
+    //                    avoidEnabled=, avoidHorizon=, avoidStrength=, avoidRange=, avoidMargin=, avoidSmooth=, avoidMinSpeed= }
+    //   Crowd.getAvoidance(obj) -> x, z   -- evasión predictiva (u/s) para sumar a la velocidad deseada antes de integrar
     //   Crowd.setWalkable(function(x, z) return bool end)  -- o nil: revierte/desliza correcciones a sitios prohibidos
-    //   Crowd.stats() -> { agents, pairs, moved, reverted, maxPush, stepMs }
+    //   Crowd.stats() -> { agents, pairs, moved, reverted, maxPush, stepMs, avoiding, fleeing, hazards }
     // Geometría de puestos (listas planas { x1, z1, x2, z2, ... }, índices 1-based en assign):
     //   Crowd.ringSlots(cx, cz, radius, count [, startAngle])
     //   Crowd.packedSlots(cx, cz, count, spacing [, dirX, dirZ])
@@ -208,6 +211,20 @@ void LUAIntegrationTables(sol::state &lua)
             if (!Brakeza::get()->isValidObjectPointer(obj)) { LOG_ERROR("[Crowd] add() sobre un objeto invalido (Lua)"); return; }
             Brakeza::get()->getCrowd().add(obj, radius, priority.value_or(-1), (uint32_t) layer.value_or(1.0),
                                            (uint32_t) collidesWith.value_or(4294967295.0));
+        };
+        // Amenaza (coche...): rectangulo orientado que el solver esquiva por su cuenta. Crowd.addHazard(obj, semilargo, semiancho [, collidesWith=todas] [, rumboX, rumboZ])
+        lua["Crowd"]["addHazard"] = [](Object3D *obj, float halfLen, float halfWid, sol::optional<double> collidesWith, sol::optional<float> hx, sol::optional<float> hz) {
+            if (!Brakeza::get()->isValidObjectPointer(obj)) { LOG_ERROR("[Crowd] addHazard() sobre un objeto invalido (Lua)"); return; }
+            Brakeza::get()->getCrowd().addHazard(obj, halfLen, halfWid, (uint32_t) collidesWith.value_or(4294967295.0), hx.value_or(1.0f), hz.value_or(0.0f));
+        };
+        lua["Crowd"]["getConflict"] = [](Object3D *obj) -> std::tuple<bool, float, float, bool, float> {
+            float ttc = 0, dist = 0, osp = 0; bool yield = false;
+            const bool ok = Brakeza::get()->isValidObjectPointer(obj) && Brakeza::get()->getCrowd().getConflict(obj, ttc, dist, yield, osp);
+            return { ok, ttc, dist, yield, osp };
+        };
+        lua["Crowd"]["setHazardIntent"] = [](Object3D *obj, float speed) {
+            if (!Brakeza::get()->isValidObjectPointer(obj)) return;
+            Brakeza::get()->getCrowd().setHazardIntent(obj, speed);
         };
         lua["Crowd"]["remove"] = [](Object3D *obj) {
             if (!Brakeza::get()->isValidObjectPointer(obj)) return;
@@ -238,6 +255,29 @@ void LUAIntegrationTables(sol::state &lua)
             if (auto v = t.get<sol::optional<float>>("autoStillDelay"))     c.autoStillDelay = *v;
             if (auto v = t.get<sol::optional<int>>("autoMovingPriority"))   c.autoMovingPriority = *v;
             if (auto v = t.get<sol::optional<int>>("autoStillPriority"))    c.autoStillPriority = *v;
+            if (auto v = t.get<sol::optional<bool>>("avoidEnabled"))        c.avoidEnabled = *v;
+            if (auto v = t.get<sol::optional<float>>("avoidHorizon"))       c.avoidHorizon = *v;
+            if (auto v = t.get<sol::optional<float>>("avoidStrength"))      c.avoidStrength = *v;
+            if (auto v = t.get<sol::optional<float>>("avoidRange"))         c.avoidRange = *v;
+            if (auto v = t.get<sol::optional<float>>("avoidMargin"))        c.avoidMargin = *v;
+            if (auto v = t.get<sol::optional<float>>("avoidSmooth"))        c.avoidSmooth = *v;
+            if (auto v = t.get<sol::optional<float>>("avoidMinSpeed"))      c.avoidMinSpeed = *v;
+            if (auto v = t.get<sol::optional<bool>>("hazardEnabled"))       c.hazardEnabled = *v;
+            if (auto v = t.get<sol::optional<float>>("hazardHorizon"))      c.hazardHorizon = *v;
+            if (auto v = t.get<sol::optional<float>>("hazardFleeSpeed"))    c.hazardFleeSpeed = *v;
+            if (auto v = t.get<sol::optional<float>>("hazardMargin"))       c.hazardMargin = *v;
+            if (auto v = t.get<sol::optional<float>>("hazardMinSpeed"))     c.hazardMinSpeed = *v;
+            if (auto v = t.get<sol::optional<float>>("hazardFleeFloor"))    c.hazardFleeFloor = *v;
+            if (auto v = t.get<sol::optional<bool>>("hazardConflictEnabled"))   c.hazardConflictEnabled = *v;
+            if (auto v = t.get<sol::optional<float>>("hazardConflictHorizon"))  c.hazardConflictHorizon = *v;
+            if (auto v = t.get<sol::optional<float>>("hazardConflictMinSpeed")) c.hazardConflictMinSpeed = *v;
+            if (auto v = t.get<sol::optional<float>>("hazardConflictMargin"))   c.hazardConflictMargin = *v;
+        };
+        // Vector de evasión predictiva del último step (u/s): x, z. (0, 0) si el objeto no es agente.
+        lua["Crowd"]["getAvoidance"] = [](Object3D *obj) -> std::tuple<float, float> {
+            float x = 0.0f, z = 0.0f;
+            if (Brakeza::get()->isValidObjectPointer(obj)) Brakeza::get()->getCrowd().getAvoidance(obj, x, z);
+            return { x, z };
         };
         lua["Crowd"]["setWalkable"] = [](sol::object fn) {
             if (fn.is<sol::function>()) {
@@ -256,7 +296,7 @@ void LUAIntegrationTables(sol::state &lua)
             const auto &s = Brakeza::get()->getCrowd().getStats();
             sol::table t = lv.create_table();
             t["agents"] = s.agents; t["pairs"] = s.pairs; t["moved"] = s.moved;
-            t["reverted"] = s.reverted; t["maxPush"] = s.maxPush; t["stepMs"] = s.stepMs;
+            t["reverted"] = s.reverted; t["maxPush"] = s.maxPush; t["stepMs"] = s.stepMs; t["avoiding"] = s.avoiding; t["fleeing"] = s.fleeing; t["hazards"] = s.hazards; t["conflicts"] = s.conflicts;
             return t;
         };
         lua["Crowd"]["ringSlots"] = [slotsToTable](sol::this_state st, float cx, float cz, float radius, int count, sol::optional<float> startAngle) {

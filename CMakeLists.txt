@@ -95,6 +95,7 @@ add_executable(Brakeza3D
         src/Brakeza.cpp include/Brakeza.h
         src/Config.cpp include/Config.h
         src/Loaders/ProjectLoader.cpp include/Loaders/ProjectLoader.h
+        src/Loaders/ProjectBuilder.cpp include/Loaders/ProjectBuilder.h
         src/Loaders/SceneLoader.cpp include/Loaders/SceneLoader.h
         src/Loaders/Scene.cpp include/Loaders/Scene.h
         src/Loaders/FBXLightLoader.cpp include/Loaders/FBXLightLoader.h
@@ -105,8 +106,6 @@ add_executable(Brakeza3D
         src/Misc/Button.cpp include/Misc/Button.h
         src/2D/Image2D.cpp include/2D/Image2D.h
         src/2D/Image2DAnimation.cpp include/2D/Image2DAnimation.h
-        src/2D/Line2D.cpp include/Render/Line2D.h
-        src/Misc/MenuOption.cpp include/Misc/MenuOption.h
         src/2D/Point2D.cpp include/Render/Point2D.h
         src/2D/TextureAnimated.cpp include/Render/TextureAnimated.h
         src/2D/TextureAnimatedDirectional.cpp include/Render/TextureAnimatedDirectional.h
@@ -179,6 +178,9 @@ add_executable(Brakeza3D
         src/Cache/ResourceCacheBase.cpp include/Cache/ResourceCacheBase.h
         src/Cache/ImageCache.cpp include/Cache/ImageCache.h
         src/Cache/ModelData.cpp include/Cache/ModelData.h
+        src/Render/GeometryLOD.cpp include/Render/GeometryLOD.h
+        third_party/meshoptimizer/simplifier.cpp third_party/meshoptimizer/indexgenerator.cpp
+        third_party/meshoptimizer/vcacheoptimizer.cpp third_party/meshoptimizer/allocator.cpp
         src/Cache/ModelDataCache.cpp include/Cache/ModelDataCache.h
         src/Cache/AnimationData.cpp include/Cache/AnimationData.h
         src/Cache/AnimationDataCache.cpp include/Cache/AnimationDataCache.h
@@ -222,9 +224,7 @@ add_executable(Brakeza3D
         src/Misc/ScriptLUA.cpp include/Misc/ScriptLUA.h
         src/3D/Swarm.cpp include/3D/Swarm.h
         src/3D/Sound3D.cpp include/3D/Sound3D.h
-        src/3D/TentacleIK.cpp include/3D/TentacleIK.h
         src/Render/Triangle3D.cpp include/Render/Triangle3D.h
-        src/2D/Vector2D.cpp include/Render/Vector2D.h
         src/Render/Vector3D.cpp include/3D/Vector3D.h
         src/Render/Vertex3D.cpp include/3D/Vertex3D.h
         include/Render/ParticlesContext.h
@@ -238,6 +238,7 @@ add_executable(Brakeza3D
         src/OpenGL/Base/ShaderBaseOpenGLQuad.cpp include/OpenGL/Base/ShaderBaseOpenGLQuad.h
         src/OpenGL/ShaderOGLBonesTransforms.cpp include/OpenGL/ShaderOGLBonesTransforms.h
         src/OpenGL/ShaderOGLColor.cpp include/OpenGL/ShaderOGLColor.h
+        src/OpenGL/ShaderOGLSurfaceMask.cpp include/OpenGL/ShaderOGLSurfaceMask.h
         src/OpenGL/ShaderOGLGroundCircle.cpp include/OpenGL/ShaderOGLGroundCircle.h
         src/OpenGL/ShaderOGLGroundCircles.cpp include/OpenGL/ShaderOGLGroundCircles.h
         src/OpenGL/ShaderOGLGroundDecal.cpp include/OpenGL/ShaderOGLGroundDecal.h
@@ -282,8 +283,6 @@ add_executable(Brakeza3D
         include/Render/JSONSerializer.h
 
         # Physics
-        src/3D/RayCollisionable.cpp include/3D/RayCollisionable.h
-        src/3D/SimplePendulum.cpp include/3D/SimplePendulum.h
         src/3D/Projectile.cpp include/3D/Projectile.h
 
         # Render
@@ -337,7 +336,6 @@ add_executable(Brakeza3D
         include/Threads/ThreadJobLoadImage3DAnimation.h
         include/Threads/ThreadJobRegisterImage3DAnimation.h
         include/LUA/ObjectFactory.h
-        include/Threads/ThreadJobStepSimulation.h
         include/Threads/ThreadJobClearWorld.h
         src/Render/PostProcessingManager.cpp include/Render/PostProcessingManager.h
         imgui/ImGuiColorTextEdit/TextEditor.h

@@ -61,7 +61,7 @@
           "children": []
         },
         {
-          "name": "Shortcuts",
+          "name": "Keyboard & Mouse Shortcuts",
           "url": "https://brakeza.com/docs/editor/shortcuts/",
           "children": []
         }
@@ -176,6 +176,21 @@
           "name": "Swarm",
           "url": "https://brakeza.com/docs/scripting-api/swarm/",
           "children": []
+        },
+        {
+          "name": "Projectile System",
+          "url": "https://brakeza.com/docs/scripting-api/projectiles/",
+          "children": []
+        },
+        {
+          "name": "Sound3D",
+          "url": "https://brakeza.com/docs/scripting-api/sound3d/",
+          "children": []
+        },
+        {
+          "name": "UI Widgets",
+          "url": "https://brakeza.com/docs/scripting-api/ui-widgets/",
+          "children": []
         }
       ]
     },
@@ -186,6 +201,11 @@
         {
           "name": "Core shaders",
           "url": "https://brakeza.com/docs/advanced/core-shaders/",
+          "children": []
+        },
+        {
+          "name": "C++ plugins",
+          "url": "https://brakeza.com/docs/advanced/cpp-plugins/",
           "children": []
         }
       ]

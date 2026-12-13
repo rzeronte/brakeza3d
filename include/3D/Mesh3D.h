@@ -31,6 +31,7 @@
 #include "../Render/Collider.h"
 #include "../OpenGL/Code/ShaderBaseCustomOGLCode.h"
 #include "../Render/Mesh3DShaderChain.h"
+#include "../Render/GeometryLOD.h"
 #include <BulletCollision/CollisionShapes/btBvhTriangleMeshShape.h>
 #include <BulletCollision/CollisionShapes/btConvexHullShape.h>
 #include <BulletCollision/CollisionShapes/btCompoundShape.h>
@@ -130,10 +131,19 @@ protected:
     bool mipmaps = false;
     bool emissionEnabled = false;
     float emissionIntensity = 1.0f;
+    // Etiqueta de superficie 0..1 (0 = sin etiqueta). Si es > 0, un pase posterior al G-Buffer la escribe en GBuffer.surfaceMask (R8) en los
+    // pixeles donde este mesh es lo que se ve, y los shaders de pantalla la leen con el tipo de dato "gsurface". Solo meshes estaticos y
+    // sin instancias; el significado de cada valor lo decide el shader que la lee, el motor solo la transporta.
+    float surfaceMask = 0.0f;
     // Materiales (indices de modelTextures) que emiten. Vacio = emite todo el mesh (comportamiento clasico);
     // con alguno marcado, solo las submeshes de esos materiales van a la cola emisiva. Es un set de indices
     // y no un vector de bool para poder cargarlo de la escena antes de que termine la carga asincrona.
     std::set<int> emissiveMaterials;
+
+    // LOD de geometría (ver GeometryLOD.h): modo del objeto y último nivel/tamaño con el que se dibujó
+    GeometryLODMode geoLodMode = GeometryLODMode::Auto;
+    int geoLodLevel = 0;
+    float geoLodPx = 0.0f;
 public:
 
 
@@ -200,6 +210,7 @@ public:
     std::vector<Mesh3DData> &getMeshData()                                        { return meshes; }
     const std::vector<Mesh3DData> &getMeshData() const                             { return meshes; }
     AABB3D &getAABB()                                                             { return aabb; }
+    [[nodiscard]] const AABB3D &getAABB() const                                   { return aabb; }
     [[nodiscard]] const std::vector<ShaderBaseCustom *> &getCustomShaders() const { return customShaders; }
     [[nodiscard]] const std::vector<Image *> &getModelSpecularTextures() const    { return modelSpecularTextures; }
     std::vector<Image *> &getModelSpecularTextures()                              { return modelSpecularTextures; }
@@ -241,6 +252,16 @@ public:
     [[nodiscard]] float getEmissionIntensity() const                              { return emissionIntensity; }
     // 0..1 = emision normal; 1..2 = ademas destello hacia blanco de (valor-1) (GBuffer.fs), p. ej. al recibir un golpe
     void setEmissionIntensity(float value)                                        { emissionIntensity = std::clamp(value, 0.0f, 2.0f); }
+    [[nodiscard]] float getSurfaceMask() const                                    { return surfaceMask; }
+    void setSurfaceMask(float value)                                              { surfaceMask = std::clamp(value, 0.0f, 1.0f); }
+    // LOD de geometría. resolveGeometryLOD devuelve el nivel (>= 1) a usar para ese submesh, generándolo si hace falta, o nullptr si hay que
+    // dibujar el original (sin modelo compartido, sin niveles, sin presupuesto este frame...). Hilo principal.
+    virtual const GeometryLODLevel *resolveGeometryLOD(size_t meshIdx, int level);
+    [[nodiscard]] GeometryLODMode getGeometryLODMode() const                      { return geoLodMode; }
+    void setGeometryLODMode(GeometryLODMode m)                                    { geoLodMode = m; }
+    [[nodiscard]] int getGeometryLODLevel() const                                 { return geoLodLevel; }
+    [[nodiscard]] float getGeometryLODPixels() const                              { return geoLodPx; }
+    void setGeometryLODState(int level, float px)                                 { geoLodLevel = level; geoLodPx = px; }
     [[nodiscard]] const std::set<int> &getEmissiveMaterials() const               { return emissiveMaterials; }
     // true si la submesh con ese materialIndex emite (con la emision del mesh activa)
     [[nodiscard]] bool isMaterialEmissive(int materialIndex) const                { return emissiveMaterials.empty() || emissiveMaterials.count(materialIndex) > 0; }

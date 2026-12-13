@@ -15,6 +15,10 @@ void LUAIntegrationMeshes(sol::state &lua)
     lua.new_usertype<Mesh3D>("Mesh3D",
     sol::base_classes, sol::bases<Object3D>(),
         "AssimpLoadGeometryFromFile", &Mesh3D::AssimpLoadGeometryFromFile,
+        "setGeometryLODMode", [](Mesh3D* m, int mode) { m->setGeometryLODMode(mode == 1 ? GeometryLODMode::Off : GeometryLODMode::Auto); },   // 0 = Auto, 1 = siempre la malla original
+        "getGeometryLODMode", [](Mesh3D* m) { return static_cast<int>(m->getGeometryLODMode()); },
+        "getGeometryLODLevel", &Mesh3D::getGeometryLODLevel,
+        "getGeometryLODPixels", &Mesh3D::getGeometryLODPixels,
         "BuildGrid3D", &Mesh3D::BuildGrid3D,
         "BuildOctree", &Mesh3D::BuildOctree,
         "FillGrid3DFromGeometry", &Mesh3D::FillGrid3DFromGeometry,
@@ -45,6 +49,8 @@ void LUAIntegrationMeshes(sol::state &lua)
         "setEmissionEnabled", &Mesh3D::setEmissionEnabled,
         "getEmissionIntensity", &Mesh3D::getEmissionIntensity,
         "setEmissionIntensity", &Mesh3D::setEmissionIntensity,
+        "getSurfaceMask", &Mesh3D::getSurfaceMask,
+        "setSurfaceMask", &Mesh3D::setSurfaceMask,
         // Emision por material: con alguno marcado, solo las submeshes de esos materiales emiten (si la emision del mesh esta activa).
         "setMaterialEmissive", &Mesh3D::setMaterialEmissive,
         "isMaterialEmissive", [](Mesh3D& m, int idx) -> bool { return m.getEmissiveMaterials().count(idx) > 0; },
@@ -138,6 +144,38 @@ void LUAIntegrationMeshes(sol::state &lua)
             return r;
         };
         lua["AnimationLOD"] = lod;
+    }
+
+    // LOD de geometría global (ver GeometryLOD.h): GeometryLOD.configure{enabled=true, levels=4, px={220,110,50,25}, ratio={0.5,0.25,0.12,0.06}, maxError=0.05, minTriangles=300}
+    {
+        sol::table glod = lua.create_table();
+        glod["isEnabled"] = []() { return GeometryLOD::settings.enabled; };
+        glod["setEnabled"] = [](bool on) { GeometryLOD::settings.enabled = on; };
+        glod["regenerate"] = []() { GeometryLOD::Invalidate(); };
+        glod["configure"] = [](sol::table t) {
+            auto &c = GeometryLOD::settings;
+            bool rebuild = false;
+            if (auto v = t.get<sol::optional<bool>>("enabled")) c.enabled = *v;
+            if (auto v = t.get<sol::optional<int>>("levels")) { c.levels = *v; rebuild = true; }
+            if (auto v = t.get<sol::optional<float>>("maxError")) { c.maxError = *v; rebuild = true; }
+            if (auto v = t.get<sol::optional<int>>("minTriangles")) { c.minTriangles = *v; rebuild = true; }
+            if (auto v = t.get<sol::optional<float>>("hysteresis")) c.hysteresis = *v;
+            if (auto v = t.get<sol::optional<float>>("buildBudgetMs")) c.buildBudgetMs = *v;
+            if (auto a = t.get<sol::optional<sol::table>>("px")) for (int i = 0; i < GEOMETRY_LOD_MAX_LEVELS; i++) if (auto x = a->get<sol::optional<float>>(i + 1)) c.px[i] = *x;
+            if (auto a = t.get<sol::optional<sol::table>>("ratio")) for (int i = 0; i < GEOMETRY_LOD_MAX_LEVELS; i++) if (auto x = a->get<sol::optional<float>>(i + 1)) { c.ratio[i] = *x; rebuild = true; }
+            GeometryLOD::Sanitize();
+            if (rebuild) GeometryLOD::Invalidate();
+        };
+        glod["stats"] = [](sol::this_state ts) {
+            sol::state_view sv(ts);
+            const auto &st = GeometryLOD::stats;
+            sol::table r = sv.create_table();
+            r["original"] = st.objects[0]; r["lod1"] = st.objects[1]; r["lod2"] = st.objects[2]; r["lod3"] = st.objects[3]; r["lod4"] = st.objects[4]; r["forced"] = st.forced;
+            r["trianglesDrawn"] = st.trianglesDrawn; r["trianglesFull"] = st.trianglesFull;
+            r["levelsBuilt"] = GeometryLOD::levelsBuilt;
+            return r;
+        };
+        lua["GeometryLOD"] = glod;
     }
 
     lua.new_usertype<Projectile>("Projectile",

@@ -19,6 +19,7 @@
 #include "../3D/Mesh3DAnimation.h"
 #include "../Misc/FilePaths.h"
 #include "ModelData.h"
+#include "../Render/GeometryLOD.h"
 
 struct AnimationMeshEntry {
     std::vector<glm::vec4> vertices;
@@ -48,6 +49,9 @@ struct AnimationMeshEntry {
     // referencia) -- Mesh3DAnimation::boneInfo/WorldTransform sí es por instancia y por eso
     // LoadMeshBones sigue corriendo siempre, solo que sin recalcular estos pesos.
     std::vector<VertexBoneData> boneData;
+
+    // LOD de geometría (ver GeometryLOD.h): streams expandidos simplificados con sus pesos de hueso, generados bajo demanda.
+    GeometryLODSet lod;
 };
 
 struct AnimationData {

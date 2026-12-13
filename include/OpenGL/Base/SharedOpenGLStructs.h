@@ -75,6 +75,8 @@ struct OpenGLGBuffer {
     GLuint albedo = 0;
     GLuint emission = 0;   // COLOR_ATTACHMENT3: rgb = color emitido, a = intensidad. Solo se escribe
                            // (y se limpia) en frames con Mesh3D emisivos, ver ComponentRender::FlushEmissiveQueue
+    GLuint surfaceMask = 0; // COLOR_ATTACHMENT4 (R8): etiqueta de superficie 0..1 de cada pixel (Mesh3D::surfaceMask). Fuera de
+                            // glDrawBuffers; solo la escribe ComponentRender::FlushSurfaceMaskQueue() en frames con Mesh3D etiquetados
     GLuint depth = 0;
 };
 
@@ -121,7 +123,8 @@ enum class ShaderOpenGLCustomDataType {
     SCENE,
     DEPTH,
     GPOSITION,
-    VEC4_ARRAY      // uniform vec4 name[N]: lista de vec4 rellenada desde Lua (setDataTypeArray); N lo fija el GLSL
+    GSURFACE,       // textura R8 con la etiqueta de superficie (0..1) de cada pixel, ver Mesh3D::setSurfaceMask
+    VEC4_ARRAY     // uniform vec4 name[N]: lista de vec4 rellenada desde Lua (setDataTypeArray); N lo fija el GLSL
 };
 
 struct ShaderTypeInfo {

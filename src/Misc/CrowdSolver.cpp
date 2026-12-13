@@ -37,11 +37,38 @@ void CrowdSolver::add(Object3D *obj, float radius, int priority, uint32_t layer,
     priority = std::clamp(priority, -1, CROWD_MAX_PRIORITY);
     if (obj->crowdSlot >= 0 && obj->crowdSlot < (int) agents.size() && agents[obj->crowdSlot].obj == obj) {
         Agent &a = agents[obj->crowdSlot];
-        a.radius = radius; a.priority = priority; a.layer = layer; a.collidesWith = collidesWith;
+        a.radius = radius; a.priority = priority; a.layer = layer; a.collidesWith = collidesWith; a.hazard = false;
         return;
     }
     obj->crowdSlot = (int) agents.size();
     agents.push_back({ obj, radius, priority, layer, collidesWith, 0.0f, 0.0f, 0.0f, false });
+}
+
+void CrowdSolver::addHazard(Object3D *obj, float halfLen, float halfWid, uint32_t collidesWith, float headX, float headZ)
+{
+    if (obj == nullptr) return;
+    add(obj, std::max(halfLen, halfWid), CROWD_MAX_PRIORITY, 0u, collidesWith);   // capa 0: nadie lo trata como agente circular
+    if (!has(obj)) return;
+    Agent &a = agents[obj->crowdSlot];
+    a.hazard = true; a.halfL = halfLen; a.halfW = halfWid;
+    const float l = std::sqrt(headX * headX + headZ * headZ);
+    if (l > 1e-4f) { a.headX = headX / l; a.headZ = headZ / l; }
+}
+
+bool CrowdSolver::getConflict(const Object3D *obj, float &ttc, float &dist, bool &yield, float &otherSpeed) const
+{
+    if (!has(obj)) return false;
+    const Agent &a = agents[obj->crowdSlot];
+    if (!a.hazard || a.confTtc < 0.0f) return false;
+    ttc = a.confTtc; dist = a.confDist; yield = a.confYield; otherSpeed = a.confOtherSpeed;
+    return true;
+}
+
+void CrowdSolver::setHazardIntent(Object3D *obj, float speed)
+{
+    if (!has(obj)) return;
+    Agent &a = agents[obj->crowdSlot];
+    if (a.hazard) a.intent = std::max(0.0f, speed);
 }
 
 void CrowdSolver::remove(Object3D *obj)
@@ -78,6 +105,17 @@ bool CrowdSolver::has(const Object3D *obj) const
     return obj != nullptr && obj->crowdSlot >= 0 && obj->crowdSlot < (int) agents.size() && agents[obj->crowdSlot].obj == obj;
 }
 
+bool CrowdSolver::getAvoidance(const Object3D *obj, float &x, float &z) const
+{
+    x = z = 0.0f;
+    if (!cfg.enabled || !cfg.avoidEnabled || !has(obj)) return false;
+    const Agent &a = agents[obj->crowdSlot];
+    x = a.avoidX; z = a.avoidZ;
+    return true;
+}
+
+static constexpr float kMaxBrakePerSec = 14.0f;   // u/s2: como unitDecel de las unidades
+
 void CrowdSolver::step(float dt)
 {
     const auto t0 = std::chrono::steady_clock::now();
@@ -86,25 +124,116 @@ void CrowdSolver::step(float dt)
 
     // ── Agentes activos ────────────────────────────────────────────────────────────────────────
     work.clear();
+    hazards.clear();
     float maxRadius = 0.1f;
     for (Agent &a : agents) {
         if (a.obj->isRemoved() || !a.obj->isEnabled()) { a.hasLast = false; continue; }
         const Vertex3D &p = a.obj->getPosition();
+        if (a.hazard) {
+            // Amenaza: velocidad medida (donde el script la dejó frente a donde estaba), rumbo = su velocidad si se mueve de verdad
+            const float hvx = a.hasLast ? (p.x - a.lastX) / dt : 0.0f;
+            const float hvz = a.hasLast ? (p.z - a.lastZ) / dt : 0.0f;
+            const float hsp = std::sqrt(hvx * hvx + hvz * hvz);
+            a.confTtc = -1.0f; a.confYield = false;
+            if (hsp >= cfg.hazardMinSpeed) {
+                // giro del rumbo (rad/s) con constante de tiempo ~0,25 s
+                const float nhx = hvx / hsp, nhz = hvz / hsp;
+                const float dang = std::atan2(a.headX * nhz - a.headZ * nhx, a.headX * nhx + a.headZ * nhz);
+                const float k = 1.0f - std::exp(-dt / 0.25f);
+                a.omega += (std::clamp(dang / dt, -3.0f, 3.0f) - a.omega) * k;
+                a.headX = nhx; a.headZ = nhz;
+            } else a.omega *= 0.9f;
+            a.lastX = p.x; a.lastZ = p.z; a.hasLast = true;
+            if (cfg.hazardEnabled) hazards.push_back({ p.x, p.z, hvx, hvz, std::max(hsp >= cfg.hazardMinSpeed ? hsp : 0.0f, a.intent), a.headX, a.headZ, a.halfL, a.halfW, a.collidesWith, a.obj->crowdSlot, a.omega });
+            continue;
+        }
         int prio = a.priority;
+        // Velocidad que el script ha dado al agente este frame (donde lo dejó el solver -> donde está ahora)
+        const float svx = a.hasLast ? (p.x - a.lastX) / dt : 0.0f;
+        const float svz = a.hasLast ? (p.z - a.lastZ) / dt : 0.0f;
         if (prio < 0) {
             // Prioridad automática: lo que el script ha movido al agente desde donde lo dejó el solver
             float motion = 0.0f;
-            if (a.hasLast) motion = std::sqrt((p.x - a.lastX) * (p.x - a.lastX) + (p.z - a.lastZ) * (p.z - a.lastZ)) / dt;
+            if (a.hasLast) motion = std::sqrt(svx * svx + svz * svz);
             a.stillT = (a.hasLast && motion < cfg.autoStillSpeed) ? a.stillT + dt : 0.0f;
             prio = a.stillT >= cfg.autoStillDelay ? cfg.autoStillPriority : cfg.autoMovingPriority;
             prio = std::clamp(prio, 0, CROWD_MAX_PRIORITY);
         }
-        work.push_back({ a.obj, p.x, p.z, p.x, p.z, a.radius, MASS_BY_PRIORITY[prio], a.layer, a.collidesWith });
+        work.push_back({ a.obj, p.x, p.z, p.x, p.z, a.radius, MASS_BY_PRIORITY[prio], a.layer, a.collidesWith, svx, svz });
         maxRadius = std::max(maxRadius, a.radius);
     }
     const int n = (int) work.size();
     stats.agents = n;
-    if (n < 2) return;
+    stats.hazards = (int) hazards.size();
+    if (n < 2 && hazards.empty()) {
+        for (Work &w : work) { Agent &ag = agents[w.obj->crowdSlot]; ag.avoidX = ag.avoidZ = 0.0f; ag.lastX = w.ox; ag.lastZ = w.oz; ag.hasLast = true; }
+        return;
+    }
+
+    // ── Conflictos entre amenazas: primer solape de cajas dentro del horizonte (arco con giro medido). Solo se publica; no se mueve nada. ──
+    if (cfg.hazardEnabled && cfg.hazardConflictEnabled && hazards.size() >= 2) {
+        struct Pose { float x, z, hx, hz; };
+        const int H = (int) hazards.size();
+        const float step = 0.1f;
+        const int steps = std::max(1, (int) std::ceil(cfg.hazardConflictHorizon / step));
+        auto poseAt = [&](const HazardWork &h, float spd, float t) {
+            Pose p{ h.x, h.z, h.hx, h.hz };
+            const float w = h.omega;
+            if (std::fabs(w) < 0.02f) { p.x += h.hx * spd * t; p.z += h.hz * spd * t; return p; }
+            const float c = std::cos(w * t), s = std::sin(w * t);
+            p.hx = h.hx * c - h.hz * s; p.hz = h.hx * s + h.hz * c;
+            // integral del rumbo girando a velocidad angular w
+            const float ix = (h.hx * s - h.hz * (1.0f - c)) / w, iz = (h.hz * s + h.hx * (1.0f - c)) / w;
+            p.x += spd * ix; p.z += spd * iz;
+            return p;
+        };
+        auto obb = [&](const Pose &a, const HazardWork &ha, const Pose &b, const HazardWork &hb) {
+            const float m = cfg.hazardConflictMargin;
+            const float ax[4] = { a.hx, -a.hz, b.hx, -b.hz }, az[4] = { a.hz, a.hx, b.hz, b.hx };
+            const float dx = b.x - a.x, dz = b.z - a.z;
+            for (int i = 0; i < 4; ++i) {
+                const float ua = std::fabs(a.hx * ax[i] + a.hz * az[i]), va = std::fabs(-a.hz * ax[i] + a.hx * az[i]);
+                const float ub = std::fabs(b.hx * ax[i] + b.hz * az[i]), vb = std::fabs(-b.hz * ax[i] + b.hx * az[i]);
+                const float ra = ha.halfL * ua + ha.halfW * va, rb = hb.halfL * ub + hb.halfW * vb;
+                if (std::fabs(dx * ax[i] + dz * az[i]) > ra + rb + m) return false;
+            }
+            return true;
+        };
+        for (int i = 0; i < H; ++i) {
+            const HazardWork &A = hazards[i];
+            // Rapidez de predicción: la medida (o la intención de avanzar); un coche parado sin intención NO se predice avanzando (conflictos falsos)
+            const float sa = A.speed > 0.1f ? std::max(A.speed, cfg.hazardConflictMinSpeed) : 0.0f;
+            for (int j = i + 1; j < H; ++j) {
+                const HazardWork &B = hazards[j];
+                const float sb = B.speed > 0.1f ? std::max(B.speed, cfg.hazardConflictMinSpeed) : 0.0f;
+                if (A.speed < 0.5f && B.speed < 0.5f) continue;                       // dos parados: nada que frenar
+                const float reach = (sa + sb) * cfg.hazardConflictHorizon + A.halfL + B.halfL + 2.0f;
+                const float ddx = B.x - A.x, ddz = B.z - A.z;
+                if (ddx * ddx + ddz * ddz > reach * reach) continue;
+                const float dotH = A.hx * B.hx + A.hz * B.hz;
+                const float lat = std::fabs(-A.hz * ddx + A.hx * ddz);
+                if (dotH > 0.96f && lat < 1.5f) continue;                             // uno detrás de otro en el mismo carril: lo lleva el IDM
+                for (int k = 0; k <= steps; ++k) {
+                    const float t = k * step;
+                    if (!obb(poseAt(A, sa, t), A, poseAt(B, sb, t), B)) continue;
+                    // B sobre el flanco de A (centro de B dentro del largo de A) -> cede B; y al revés
+                    const Pose pa = poseAt(A, sa, t), pb = poseAt(B, sb, t);
+                    const float bAlongA = std::fabs((pb.x - pa.x) * pa.hx + (pb.z - pa.z) * pa.hz);
+                    const float aAlongB = std::fabs((pa.x - pb.x) * pb.hx + (pa.z - pb.z) * pb.hz);
+                    const bool bOnAflank = bAlongA < A.halfL, aOnBflank = aAlongB < B.halfL;
+                    bool aYields;
+                    if (bOnAflank != aOnBflank) aYields = aOnBflank;                   // el que golpea el costado cede
+                    else if (std::fabs(A.speed - B.speed) > 0.5f) aYields = A.speed < B.speed;   // empate: el más lento cede
+                    else aYields = A.slot > B.slot;
+                    Agent &ga = agents[A.slot], &gb = agents[B.slot];
+                    if (ga.confTtc < 0.0f || t < ga.confTtc) { ga.confTtc = t; ga.confDist = sa * t; ga.confYield = aYields; ga.confOtherSpeed = B.speed; }
+                    if (gb.confTtc < 0.0f || t < gb.confTtc) { gb.confTtc = t; gb.confDist = sb * t; gb.confYield = !aYields; gb.confOtherSpeed = A.speed; }
+                    ++stats.conflicts;
+                    break;
+                }
+            }
+        }
+    }
 
     // ── Hash espacial (ordenación por conteo). Celda = diámetro del mayor agente: un solape solo puede ocurrir con las 8
     //    celdas vecinas. Se reconstruye en cada pasada porque los agentes se mueven al corregirse. ─────────────
@@ -113,10 +242,10 @@ void CrowdSolver::step(float dt)
     cellBucket.resize(n);
     order.resize(n);
 
-    auto build = [&]() {
+    auto build = [&](float invCell) {
         std::fill(bucketStart.begin(), bucketStart.end(), 0);
         for (int i = 0; i < n; ++i) {
-            const uint32_t b = bucketOf((int) std::floor(work[i].x * inv), (int) std::floor(work[i].z * inv));
+            const uint32_t b = bucketOf((int) std::floor(work[i].x * invCell), (int) std::floor(work[i].z * invCell));
             cellBucket[i] = b;
             ++bucketStart[b + 1];
         }
@@ -125,9 +254,138 @@ void CrowdSolver::step(float dt)
         for (int i = 0; i < n; ++i) order[cursor[cellBucket[i]]++] = (uint32_t) i;
     };
 
+    // ── Evasión predictiva: tiempo de colisión con la velocidad relativa de cada vecino ────────────────────
+    //    Solo publica un vector por agente (Crowd.getAvoidance); la corrección dura de abajo no depende de esto.
+    if (cfg.avoidEnabled && cfg.avoidHorizon > 0.0f && cfg.avoidStrength > 0.0f) {
+        const float cellA = std::max(cfg.avoidRange, 0.5f);
+        const float invA = 1.0f / cellA;
+        const float minSp2 = cfg.avoidMinSpeed * cfg.avoidMinSpeed;
+        const float alpha = cfg.avoidSmooth > 1e-4f ? 1.0f - std::exp(-dt / cfg.avoidSmooth) : 1.0f;
+        build(invA);
+        for (int i = 0; i < n; ++i) {
+            const Work &wi = work[i];
+            float tx = 0.0f, tz = 0.0f;
+            if (wi.vx * wi.vx + wi.vz * wi.vz >= minSp2) {      // el agente parado no esquiva (los demás lo esquivan a él)
+                float ax = 0.0f, az = 0.0f;
+                const int cx = (int) std::floor(wi.x * invA), cz = (int) std::floor(wi.z * invA);
+                uint32_t seen[9];
+                int nSeen = 0;
+                for (int dz = -1; dz <= 1; ++dz) {
+                    for (int dx = -1; dx <= 1; ++dx) {
+                        const uint32_t b = bucketOf(cx + dx, cz + dz);
+                        bool dup = false;
+                        for (int s = 0; s < nSeen; ++s) if (seen[s] == b) { dup = true; break; }
+                        if (dup) continue;
+                        seen[nSeen++] = b;
+                        for (uint32_t k = bucketStart[b]; k < bucketStart[b + 1]; ++k) {
+                            const int j = (int) order[k];
+                            if (j == i) continue;
+                            const Work &wj = work[j];
+                            if (!((wi.collidesWith & wj.layer) && (wj.collidesWith & wi.layer))) continue;
+                            const float px = wj.x - wi.x, pz = wj.z - wi.z;
+                            const float d2 = px * px + pz * pz;
+                            if (d2 > cellA * cellA || d2 < 1e-6f) continue;
+                            const float R = wi.radius + wj.radius + cfg.margin + cfg.avoidMargin;
+                            const float rvx = wi.vx - wj.vx, rvz = wi.vz - wj.vz;
+                            float nx, nz, w;
+                            if (d2 <= R * R) {
+                                // Ya en contacto: separar suave desde ya (la corrección dura se ocupa del resto)
+                                const float d = std::sqrt(d2);
+                                nx = -px / d; nz = -pz / d; w = 1.0f;
+                            } else {
+                                const float a = rvx * rvx + rvz * rvz;
+                                if (a < 1e-4f) continue;
+                                const float bq = px * rvx + pz * rvz;          // > 0: se acercan
+                                if (bq <= 0.0f) continue;
+                                const float disc = bq * bq - a * (d2 - R * R);
+                                if (disc <= 0.0f) continue;                    // pasan de largo
+                                const float t = (bq - std::sqrt(disc)) / a;
+                                if (t >= cfg.avoidHorizon) continue;
+                                // Posición relativa en el instante del choque -> lado hacia el que apartarse
+                                const float qx = -px + rvx * t, qz = -pz + rvz * t;
+                                const float ql = std::sqrt(qx * qx + qz * qz);
+                                if (ql > 1e-3f) { nx = qx / ql; nz = qz / ql; }
+                                else { const float rl = std::sqrt(a); nx = -rvz / rl; nz = rvx / rl; }   // de frente: mismo lado para todos
+                                w = 1.0f - t / cfg.avoidHorizon;
+                            }
+                            const float share = wj.mass / (wi.mass + wj.mass);   // el de menos masa es el que cede
+                            ax += nx * w * share; az += nz * w * share;
+                        }
+                    }
+                }
+                const float am = std::sqrt(ax * ax + az * az);
+                if (am > 1e-4f) {
+                    const float k = cfg.avoidStrength * std::min(1.0f, am) / am;
+                    tx = ax * k; tz = az * k;
+                }
+            }
+            Agent &ag = agents[wi.obj->crowdSlot];
+            ag.avoidX += (tx - ag.avoidX) * alpha;
+            ag.avoidZ += (tz - ag.avoidZ) * alpha;
+            if (ag.avoidX * ag.avoidX + ag.avoidZ * ag.avoidZ > 1e-4f) ++stats.avoiding;
+        }
+    } else {
+        for (Work &w : work) { Agent &ag = agents[w.obj->crowdSlot]; ag.avoidX = ag.avoidZ = 0.0f; }
+    }
+
+    // ── Huida de amenazas (coches): el solver aparta por su cuenta lateralmente a quien va a ser alcanzado ──────────────
+    //    Franja de peligro de la amenaza (en su marco: u = a lo largo de su rumbo, v = lateral): desde su parte trasera hasta su parte
+    //    delantera + rapidez * horizonte, y de ancho semiancho + radio del agente + margen. Quien está dentro sale por el lado más corto
+    //    que sea caminable, con la rapidez justa para salir antes de que llegue (necesidad / tiempo hasta el impacto), tope hazardFleeSpeed.
+    if (cfg.hazardEnabled && !hazards.empty() && cfg.hazardFleeSpeed > 0.0f) {
+        const float T = std::max(cfg.hazardHorizon, 0.05f);
+        for (int wi = 0; wi < n; ++wi) {
+            Work &w = work[wi];
+            float bestSpeed = 0.0f, bestLx = 0.0f, bestLz = 0.0f, bestNeed = 0.0f, bestSide = 0.0f;
+            for (const HazardWork &h : hazards) {
+                if (!(h.collidesWith & w.layer)) continue;
+                const float dx = w.x - h.x, dz = w.z - h.z;
+                const float reach = h.halfL + h.halfW + w.radius + cfg.hazardMargin + h.speed * T + 1.0f;
+                if (dx * dx + dz * dz > reach * reach) continue;
+                const float lx = -h.hz, lz = h.hx;                       // eje lateral (izquierda del rumbo)
+                const float u = dx * h.hx + dz * h.hz;
+                const float v = dx * lx + dz * lz;
+                const float m = w.radius + cfg.hazardMargin;
+                const float halfWid = h.halfW + m;
+                const float av = std::fabs(v);
+                if (av >= halfWid) continue;                             // fuera de la franja
+                const float bodyFront = h.halfL + m;
+                if (u < -bodyFront) continue;                            // detrás: la amenaza se aleja de él
+                if (u > bodyFront + h.speed * T) continue;               // demasiado delante: aún falta
+                const float need = halfWid - av + 0.1f;                  // desplazamiento lateral para quedar fuera
+                const float ttc = (u > bodyFront) ? (u - bodyFront) / std::max(h.speed, 0.1f) : 0.0f;   // 0 = ya dentro
+                const float speedNeeded = std::min(cfg.hazardFleeSpeed, std::max(cfg.hazardFleeFloor, need / std::max(ttc, 0.12f)));
+                if (speedNeeded <= bestSpeed) continue;
+                // Lado: el del propio agente; si está centrado, el de su movimiento y, si no, alterno por índice
+                float side = (v > 0.3f) ? 1.0f : (v < -0.3f) ? -1.0f : 0.0f;
+                if (side == 0.0f) {
+                    const float vl = w.vx * lx + w.vz * lz;
+                    side = (std::fabs(vl) > 0.2f) ? (vl > 0.0f ? 1.0f : -1.0f) : ((wi & 1) ? 1.0f : -1.0f);
+                }
+                if (walkable) {
+                    const bool here = walkable(w.x, w.z);
+                    // todo el segmento hasta quedar fuera de la franja, no solo el punto final (acera estrecha / pared por medio)
+                    auto ok = [&](float s) {
+                        if (!here) return true;
+                        for (int q = 1; q <= 4; ++q) { const float f = 0.25f * q * s * need; if (!walkable(w.x + lx * f, w.z + lz * f)) return false; }
+                        return true;
+                    };
+                    if (!ok(side)) { if (ok(-side)) side = -side; else continue; }   // ningún lado caminable: no se puede huir
+                }
+                bestSpeed = speedNeeded; bestLx = lx; bestLz = lz; bestNeed = need; bestSide = side;
+            }
+            if (bestSpeed > 0.0f) {
+                const float step = std::min(bestSpeed * dt, bestNeed);
+                w.x += bestLx * bestSide * step; w.z += bestLz * bestSide * step;
+                w.flee += step;
+                ++stats.fleeing;
+            }
+        }
+    }
+
     const int iterations = std::max(1, cfg.iterations);
     for (int it = 0; it < iterations; ++it) {
-        build();
+        build(inv);
         int corrected = 0;
         for (int i = 0; i < n; ++i) {
             Work &wi = work[i];
@@ -173,8 +431,9 @@ void CrowdSolver::step(float dt)
     }
 
     // ── Escritura: límite de corrección, comprobación de terreno y posición final ────────────────────
-    const float cap = cfg.maxPushSpeed > 0.0f ? cfg.maxPushSpeed * dt : 1e9f;
+    const float capBase = cfg.maxPushSpeed > 0.0f ? cfg.maxPushSpeed * dt : 1e9f;
     for (Work &w : work) {
+        const float cap = capBase + w.flee;      // la huida de una amenaza tiene su propio tope (hazardFleeSpeed)
         Agent &ag = agents[w.obj->crowdSlot];
         ag.lastX = w.ox; ag.lastZ = w.oz; ag.hasLast = true;     // por defecto, donde lo dejó el script
         float dx = w.x - w.ox, dz = w.z - w.oz;
@@ -193,6 +452,23 @@ void CrowdSolver::step(float dt)
         const Vertex3D &p = w.obj->getPosition();
         w.obj->setPosition(Vertex3D(nx, p.y, nz));
         ag.lastX = nx; ag.lastZ = nz;
+        // Velocidad lógica coherente con el empujón: se quita la componente que choca contra la corrección,
+        // para que el siguiente fotograma no vuelva a meterse en el vecino con una velocidad incompatible.
+        {
+            const sol::optional<double> ovx = w.obj->getScriptNumber("velX");
+            const sol::optional<double> ovz = w.obj->getScriptNumber("velZ");
+            if (ovx && ovz && len > 1e-4f) {
+                const float ux = (nx - w.ox) / len, uz = (nz - w.oz) / len;   // dirección del empujón
+                const float vin = (float) *ovx * ux + (float) *ovz * uz;       // velocidad a favor (+) o en contra (-)
+                if (vin < 0.0f) {
+                    // Quita la velocidad que va contra el empujon, pero con la rampa de frenado de una unidad (~14 u/s2), no de golpe:
+                    // cortarla entera dejaba a una unidad a 5 u/s en 0 en un fotograma (los tirones medidos por BattleFeelTestScenario).
+                    const float cut = std::min(-vin, kMaxBrakePerSec * dt);
+                    w.obj->setScriptNumber("velX", *ovx + cut * ux);
+                    w.obj->setScriptNumber("velZ", *ovz + cut * uz);
+                }
+            }
+        }
         ++stats.moved;
         stats.maxPush = std::max(stats.maxPush, len);
     }

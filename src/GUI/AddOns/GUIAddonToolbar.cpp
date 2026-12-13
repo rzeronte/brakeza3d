@@ -197,6 +197,26 @@ void GUIAddonToolbar::Helpers()
         ComponentRender::MakeScreenShot();
     });
     ImGui::SameLine();
+    GUI::DrawButton("Enable/Disable sound component", IconGUI::SOUND_ENABLE_SYSTEM, GUIType::Sizes::ICONS_TOOLBAR, Components::get()->Sound()->isEnabled(), [&]() {
+        // Con el componente apagado setSoundsVolume/setMusicVolume no hacen nada: se silencia ANTES de apagarlo y se restaura DESPUES de encenderlo
+        static int savedFx = 0, savedMusic = 0;
+        auto *sound = Components::get()->Sound();
+        auto *cfg = Config::get();
+        if (sound->isEnabled()) {
+            savedFx = static_cast<int>(cfg->SOUND_VOLUME_FX);
+            savedMusic = static_cast<int>(cfg->SOUND_VOLUME_MUSIC);
+            sound->setSoundsVolume(0);
+            sound->setMusicVolume(0);
+            sound->setEnabled(false);
+            cfg->ENABLE_SOUND = false;
+        } else {
+            sound->setEnabled(true);
+            cfg->ENABLE_SOUND = true;
+            sound->setSoundsVolume(savedFx > 0 ? savedFx : static_cast<int>(cfg->SOUND_VOLUME_FX));
+            sound->setMusicVolume(savedMusic > 0 ? savedMusic : static_cast<int>(cfg->SOUND_VOLUME_MUSIC));
+        }
+    });
+    ImGui::SameLine();
     GUI::DrawButton("Show/Hide object avatars", IconGUI::TOOLBAR_SHOW_AVATARS, GUIType::Sizes::ICONS_TOOLBAR, Config::get()->SHOW_AVATARS, [&]() {
         GUI::Toggle(Config::get()->SHOW_AVATARS);
     });

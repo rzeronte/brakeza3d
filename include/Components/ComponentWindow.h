@@ -133,6 +133,8 @@ public:
     // true = resolución de render fija (menú "Render size" o "resolution.locked" del proyecto): al
     // redimensionar la ventana solo cambian la ventana y la UI, el render se queda.
     [[nodiscard]] bool isRenderResolutionLocked() const                     { return customRenderResolution; }
+    // Quita el bloqueo (el render vuelve a seguir a la ventana); para bloquear usar setRendererSize()
+    void unlockRenderResolution()                                           { customRenderResolution = false; UpdateWindowSize(); }
     [[nodiscard]] GLuint getSceneFramebuffer() const                        { return openGLBuffers.sceneFBO; }
     [[nodiscard]] GLuint getBackgroundFramebuffer() const                   { return openGLBuffers.backgroundFBO; }
     [[nodiscard]] GLuint getUIFramebuffer() const                           { return renderFBOOverride ? renderFBOOverride : openGLBuffers.uiFBO; }

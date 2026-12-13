@@ -31,6 +31,11 @@ class Object3D;
 //   callback opcional de "caminable" revierte (o desliza en un solo eje) las correcciones que dejarían al agente en un sitio
 //   prohibido.
 //
+// - Evasión PREDICTIVA (solo publica, no mueve): antes de la corrección dura, cada agente en marcha calcula con la velocidad
+//   relativa de sus vecinos cuándo chocaría (tiempo de colisión < avoidHorizon) y hacia qué lado desviarse. El resultado es un
+//   vector de velocidad (u/s, suavizado) que el script lee con Crowd.getAvoidance(obj) y suma a su velocidad deseada antes de
+//   integrar. La corrección dura queda como último recurso. Quien cede se reparte por masa igual que en la corrección.
+//
 // Alta/baja desde Lua (Crowd.add / Crowd.remove); ~Object3D() da de baja el objeto. Sin agentes no hace ningún trabajo.
 // Solo hilo principal.
 //
@@ -50,6 +55,29 @@ public:
         float autoStillDelay        = 0.25f;  // s seguidos parado para pasar a prioridad de parado
         int   autoMovingPriority    = 1;
         int   autoStillPriority     = 2;
+        // Evasión predictiva (ver arriba). Solo se calcula; no cambia nada hasta que un script la lea.
+        bool  avoidEnabled   = true;
+        float avoidHorizon   = 0.4f;    // s: solo se evitan choques previstos dentro de este tiempo
+        float avoidStrength  = 3.0f;    // u/s máximos del vector de evasión por agente
+        float avoidRange     = 5.0f;    // u: radio de búsqueda de vecinos (celda del hash de evasión)
+        float avoidMargin    = 0.15f;   // u: holgura extra sobre la suma de radios al predecir
+        float avoidSmooth    = 0.12f;   // s: constante de tiempo del suavizado del vector publicado
+        float avoidMinSpeed  = 0.2f;    // u/s: por debajo, el agente se considera parado y no esquiva
+        // Amenazas (hazards): rectángulos orientados que se mueven (coches...). El solver APARTA por sí mismo a los agentes que van a ser
+        // alcanzados dentro de hazardHorizon, aunque estén parados (ver addHazard).
+        bool  hazardEnabled   = true;
+        float hazardHorizon   = 1.2f;   // s: se huye de lo que alcanzará al agente dentro de este tiempo
+        float hazardFleeSpeed = 9.0f;   // u/s máximos de huida por agente (aparte del tope de la separación normal)
+        float hazardMargin    = 0.5f;   // u: holgura lateral extra sobre el radio del agente y el semiancho de la amenaza
+        float hazardMinSpeed  = 1.0f;   // u/s: por debajo, la amenaza conserva su último rumbo y se trata como obstáculo parado
+        // Conflictos entre amenazas (coches): se predice cada una como un arco (rumbo + giro medidos) y se busca el primer solape de cajas
+        // dentro de hazardConflictHorizon. Quien debe ceder (golpearía el costado del otro; empate: el más lento, luego el índice mayor) lo lee
+        // con Crowd.getConflict(obj) y frena; el solver NO mueve las amenazas.
+        bool  hazardConflictEnabled  = true;
+        float hazardConflictHorizon  = 1.6f;   // s
+        float hazardConflictMinSpeed = 6.0f;   // u/s: rapidez mínima con la que se predice un coche (uno parado en cola 'quiere' avanzar)
+        float hazardConflictMargin   = 0.4f;   // u de holgura sobre las cajas
+        float hazardFleeFloor = 2.5f;   // u/s: rapidez mínima de huida de quien está dentro de la franja de peligro (no esperar al último instante)
     };
 
     struct Stats {
@@ -58,6 +86,10 @@ public:
         int   moved    = 0;           // agentes desplazados
         int   reverted = 0;           // desplazamientos anulados por el callback de caminable
         float maxPush  = 0.0f;        // mayor corrección aplicada a un agente (u)
+        int   avoiding = 0;           // agentes con evasión predictiva activa en el último step
+        int   fleeing  = 0;           // agentes apartados de una amenaza en el último step
+        int   conflicts = 0;          // pares de amenazas con choque previsto en el último step
+        int   hazards  = 0;           // amenazas activas en el último step
         float stepMs   = 0.0f;
     };
 
@@ -73,6 +105,22 @@ private:
         float lastX = 0.0f, lastZ = 0.0f;   // posición final del frame anterior (para medir lo que mueve el script)
         float stillT = 0.0f;
         bool hasLast = false;
+        float avoidX = 0.0f, avoidZ = 0.0f;  // evasión predictiva publicada (u/s, suavizada)
+        // Amenaza (addHazard): no entra en la separación por pares; es un rectángulo orientado (semilargo en su rumbo, semiancho)
+        bool  hazard = false;
+        float halfL = 0.0f, halfW = 0.0f;
+        float headX = 1.0f, headZ = 0.0f;    // rumbo (unitario): el de su velocidad medida cuando se mueve; si no, el último
+        float omega = 0.0f;                  // giro medido del rumbo (rad/s, suavizado)
+        float confTtc = -1.0f, confDist = 0.0f, confOtherSpeed = 0.0f;   // conflicto previsto: tiempo y distancia (centro) hasta el solape; <0 = ninguno
+        bool  confYield = false;             // true = a este le toca ceder
+        float intent = 0.0f;                 // rapidez con la que QUIERE avanzar (u/s): parada pero con ganas (un coche frenado por una unidad) sigue apartando
+    };
+
+    struct HazardWork {
+        float x, z, vx, vz, speed, hx, hz, halfL, halfW;
+        uint32_t collidesWith;
+        int slot = -1;
+        float omega = 0.0f;
     };
 
     struct Work {
@@ -82,12 +130,15 @@ private:
         float radius;
         float mass;
         uint32_t layer, collidesWith;
+        float vx, vz;        // velocidad que el script dio al agente este frame (u/s); 0 si no hay frame anterior
+        float flee = 0.0f;   // desplazamiento (u) de huida de amenazas este frame: se suma al tope de corrección al escribir
     };
 
     static constexpr uint32_t BUCKETS = 4096;   // potencia de 2
 
     std::vector<Agent> agents;                  // Object3D::crowdSlot = posición aquí
     std::vector<Work> work;
+    std::vector<HazardWork> hazards;
     std::vector<uint32_t> bucketStart;          // BUCKETS + 1
     std::vector<uint32_t> cursor;
     std::vector<uint32_t> order;                // índices de work ordenados por cubo
@@ -103,11 +154,22 @@ public:
 
     // Alta o actualización (si ya estaba, cambia sus valores)
     void add(Object3D *obj, float radius, int priority, uint32_t layer, uint32_t collidesWith);
+    // Alta como AMENAZA: un rectángulo orientado (semilargo en su rumbo, semiancho) que se mueve por script (un coche). Cada frame el solver
+    // mide su velocidad (rumbo y rapidez) y aparta lateralmente, por sí mismo y con tope propio (hazardFleeSpeed), a los agentes que choca-
+    // rían con él dentro de hazardHorizon o que ya están dentro, hacia el lado caminable más cercano. Los agentes parados también huyen.
+    // headX/headZ = rumbo inicial (mientras no se mueva). collidesWith = capas de agente a las que afecta.
+    void addHazard(Object3D *obj, float halfLen, float halfWid, uint32_t collidesWith, float headX, float headZ);
+    // Rapidez de avance deseada de una amenaza (0 = ninguna): la franja de peligro usa max(medida, deseada); así un coche frenado por una unidad la aparta
+    void setHazardIntent(Object3D *obj, float speed);
+    // Conflicto previsto de una amenaza con otra: ttc (s), dist (u que recorrerá su centro hasta el solape), yield (le toca ceder), otherSpeed. false = ninguno.
+    [[nodiscard]] bool getConflict(const Object3D *obj, float &ttc, float &dist, bool &yield, float &otherSpeed) const;
     void remove(Object3D *obj);            // también lo llama ~Object3D()
     void clear();
     void setPriority(Object3D *obj, int priority);
     void setRadius(Object3D *obj, float radius);
     [[nodiscard]] bool has(const Object3D *obj) const;
+    // Vector de evasión predictiva (u/s) calculado en el último step; (0,0) si no es agente o está desactivada
+    [[nodiscard]] bool getAvoidance(const Object3D *obj, float &x, float &z) const;
     [[nodiscard]] int size() const { return (int) agents.size(); }
 
     Config &config() { return cfg; }

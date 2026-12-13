@@ -18,6 +18,7 @@
 #include <glm/vec2.hpp>
 #include "../3D/Vertex3D.h"
 #include "../Misc/FilePaths.h"
+#include "../Render/GeometryLOD.h"
 
 class Mesh3D;
 
@@ -44,6 +45,9 @@ struct MeshEntryData {
     // original, para conservar el mismo orden/cantidad de triangulos que glDrawArrays).
     GLuint indexBuffer = 0;
     GLsizei indexCount = 0;
+
+    // LOD de geometría (ver GeometryLOD.h): versiones simplificadas de este submesh, generadas bajo demanda. Compartidas como el resto.
+    GeometryLODSet lod;
 };
 
 // Geometría de sombra combinada (2026-10-10): posiciones de TODAS las mallas de un modelo

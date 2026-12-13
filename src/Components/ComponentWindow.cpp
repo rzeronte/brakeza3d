@@ -684,6 +684,7 @@ void ComponentWindow::CreateGBuffer()
         glDeleteFramebuffers(1, &gBuffer.FBO);
         glDeleteTextures(1, &gBuffer.albedo);
         glDeleteTextures(1, &gBuffer.emission);
+        glDeleteTextures(1, &gBuffer.surfaceMask);
         glDeleteTextures(1, &gBuffer.normals);
         glDeleteTextures(1, &gBuffer.positions);
         glDeleteTextures(1, &gBuffer.depth);
@@ -724,6 +725,25 @@ void ComponentWindow::CreateGBuffer()
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT3, GL_TEXTURE_2D, gBuffer.emission, 0);
+
+    // Etiqueta de superficie (Mesh3D::surfaceMask, 0..1): R8, tambien FUERA de glDrawBuffers. Solo la escribe
+    // ComponentRender::FlushSurfaceMaskQueue(), con un unico draw buffer y la profundidad de este mismo FBO, y solo en frames con
+    // algun Mesh3D etiquetado. Nace a cero (valor "sin etiqueta"): una textura sin datos iniciales tendria basura.
+    {
+        const std::vector<GLubyte> zeroMask(static_cast<size_t>(widthRender) * static_cast<size_t>(heightRender), 0);
+        GLint previousUnpackAlignment = 4;
+        glGetIntegerv(GL_UNPACK_ALIGNMENT, &previousUnpackAlignment);
+        glPixelStorei(GL_UNPACK_ALIGNMENT, 1);   // filas de 1 byte por pixel: el ancho puede no ser multiplo de 4
+        glGenTextures(1, &gBuffer.surfaceMask);
+        glBindTexture(GL_TEXTURE_2D, gBuffer.surfaceMask);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_R8, widthRender, heightRender, 0, GL_RED, GL_UNSIGNED_BYTE, zeroMask.data());
+        glPixelStorei(GL_UNPACK_ALIGNMENT, previousUnpackAlignment);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT4, GL_TEXTURE_2D, gBuffer.surfaceMask, 0);
+    }
 
     GLuint attachments[3] = {
         GL_COLOR_ATTACHMENT0,

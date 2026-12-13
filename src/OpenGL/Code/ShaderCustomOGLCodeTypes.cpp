@@ -27,7 +27,8 @@ std::map<std::string, ShaderTypeInfo> GLSLTypeMapping = {
     {"execution_time", {ShaderOpenGLCustomDataType::EXECUTION_TIME, "Execution time (internal)" }},
     {"scene", {ShaderOpenGLCustomDataType::SCENE, "Scene texture (internal)" }},
     {"depth", {ShaderOpenGLCustomDataType::DEPTH, "Depth texture (internal)" }},
-    {"gposition", {ShaderOpenGLCustomDataType::GPOSITION, "G-Buffer world positions (internal)" }}
+    {"gposition", {ShaderOpenGLCustomDataType::GPOSITION, "G-Buffer world positions (internal)" }},
+    {"gsurface", {ShaderOpenGLCustomDataType::GSURFACE, "G-Buffer surface mask 0..1 (internal)" }}
 };
 
 std::mutex GLSLTypeMappingMutex;

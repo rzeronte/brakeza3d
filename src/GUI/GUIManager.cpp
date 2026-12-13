@@ -92,7 +92,8 @@ void GUIManager::RegisterWindows()
     ADD_WIN("GUI Icons",           GUIType::DEBUG_ICONS,         IconGUI::WIN_DEBUG_ICONS,       "", false, false, false, false,  IconsGUI::DrawWinDebugIcons(this),                                     ImVec2(650, 500), ImVec2(FLT_MAX, FLT_MAX));
     ADD_WIN("Documentation",       GUIType::DOCUMENTATION,       IconGUI::WIN_DOCUMENTATION,     "", false, true,  false, false,  GUIAddonDocumentation::DrawWinDocumentation(documentationTree),            ImVec2(400, 400), ImVec2(FLT_MAX, FLT_MAX));
     ADD_WIN("Scene detail",        GUIType::SCENE_INFO,          IconGUI::SCENE_INFO,            "", false, true,  false, false,  sceneChecker.DrawWinSceneInfo(),                                           ImVec2(600, 450), ImVec2(FLT_MAX, FLT_MAX));
-    ADD_WIN("Project detail",      GUIType::PROJECT_INFO,        IconGUI::PROJECT_INFO,          "", false, true,  false, false,  projectChecker.DrawWinProjectInfo(),                                       ImVec2(600, 450), ImVec2(FLT_MAX, FLT_MAX));
+    ADD_WIN("Project detail",      GUIType::PROJECT_INFO,        IconGUI::PROJECT_INFO,          "", false, true,  false, false,  projectChecker.DrawWinProjectInfo(),                                       ImVec2(560, 260), ImVec2(FLT_MAX, FLT_MAX));
+    ADD_WIN("Project build",       GUIType::PROJECT_BUILD,       IconGUI::PROJECT_FILE,          "", false, true,  false, false,  GUIAddonProjectSetup::DrawWinProjectBuild(),                              ImVec2(480, 380), ImVec2(FLT_MAX, FLT_MAX));
     ADD_WIN("Threads",             GUIType::THREADS,             IconGUI::WIN_THREADS,           "", false, false, false, false,  ThreadGUI::MenuWorkers(),                                                  ImVec2(550, 650), ImVec2(FLT_MAX, FLT_MAX));
     ADD_WIN("UI Manager",          GUIType::UI_MANAGER,          IconGUI::WIN_UI_MANAGER,        "", false, false, false, false,  UIManagerGUI::DrawWinUIManager(),                                          ImVec2(800, 600), ImVec2(FLT_MAX, FLT_MAX));
 
@@ -190,6 +191,7 @@ void GUIManager::RegisterMenu()
     menus = {
         {"Brakeza3D",       IconGUI::MNU_BRAKEZA,           [&] { GUIAddonMenu::MenuBrakeza3D(); }},
         {"File",            IconGUI::FOLDER,                [&] { GUIAddonMenu::MenuFile(this); }},
+        {"Project",         IconGUI::PROJECT_FILE,          [&] { GUIAddonMenu::MenuProject(); }},
         {"Edit",            IconGUI::SCRIPT_EDIT,           [&] { GUIAddonMenu::MenuEdit(); }},
         {"Script Controls", IconGUI::MNU_SCRIPT_CONTROLS,   [&] { GUIAddonMenu::MenuScriptControls(); }},
         {"Add Object",      IconGUI::MNU_ADD_OBJECT,        [&] { GUIAddonMenu::MenuAddObject(); }},

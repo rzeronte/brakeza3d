@@ -179,6 +179,8 @@ void LUAIntegrationComponents(sol::state &lua)
         // render:setRectSelectionMultiMask(mascara) / setRectSelectionSingleMask(mascara): filtro del recuadro de seleccion (ver SelectionManager.h)
         "setRectSelectionMultiMask",  [](ComponentRender* cr, unsigned int m) { cr->getSelectionManager().setRectMultiMask(m); },
         "setRectSelectionSingleMask", [](ComponentRender* cr, unsigned int m) { cr->getSelectionManager().setRectSingleMask(m); },
+        // render:keepSelectionOnThisClick(): el clic izquierdo de este fotograma no cambia la seleccion (ver SelectionManager.h)
+        "keepSelectionOnThisClick", [](ComponentRender* cr) { cr->getSelectionManager().keepSelectionOnThisClick(); },
         "setSelectedObject", &ComponentRender::setSelectedObject,
         "hasMultipleSelected", &ComponentRender::hasMultipleSelected,
         "isObjectInSelection", [](ComponentRender* cr, Object3D* o) -> bool {
@@ -208,6 +210,8 @@ void LUAIntegrationComponents(sol::state &lua)
         "drawGroundDecal",   sol::overload(&ComponentRender::drawGroundDecal,   &ComponentRender::drawGroundDecalToFB),
         "drawOutlineSubmesh",      &ComponentRender::drawOutlineSubmesh,
         "drawFillSubmesh",         &ComponentRender::drawFillSubmesh,
+        "drawOutlineObject",       &ComponentRender::drawOutlineObject,
+        "drawFillObject",          &ComponentRender::drawFillObject,
         "clearOutlineBatch",       &ComponentRender::clearOutlineBatch,
         "drawOutlineSubmeshBatch", &ComponentRender::drawOutlineSubmeshBatch,
         "flushOutlines",           &ComponentRender::flushOutlines,
@@ -403,6 +407,14 @@ void LUAIntegrationComponents(sol::state &lua)
         "setKeyboardEnabled", &ComponentInput::setKeyboardEnabled,
         "setMouseEnabled", &ComponentInput::setMouseEnabled,
         "setRelativeMouseMode", &ComponentInput::setRelativeMouseMode,
+        "setVirtualMode", &ComponentInput::setVirtualMode,
+        "isVirtualMode", &ComponentInput::isVirtualMode,
+        "setVirtualMergeReal", &ComponentInput::setVirtualMergeReal,
+        "realCameraIdleSecs", &ComponentInput::realCameraIdleSecs,
+        "virtualMouseMove", &ComponentInput::virtualMouseMove,
+        "virtualMouseButton", &ComponentInput::virtualMouseButton,
+        "virtualMouseWheel", &ComponentInput::virtualMouseWheel,
+        "virtualKey", &ComponentInput::virtualKey,
         "isRelativeMouseMode", &ComponentInput::isRelativeMouseMode,
         "setPadEnabled", &ComponentInput::setPadEnabled,
         "isKeyboardEnabled", &ComponentInput::isKeyboardEnabled,

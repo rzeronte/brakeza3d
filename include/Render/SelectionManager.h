@@ -35,6 +35,7 @@ class SelectionManager {
     bool pendingLeftClick        = false;
     bool pendingClickCtrl        = false;
     Object3D* pendingClickObject = nullptr;  // copia interna, no afectada por clearLeftClickedObject
+    bool keepNextClick           = false;    // el juego pide que el clic simple pendiente NO cambie la seleccion (lo consume update())
     bool rectSelectionDone       = false;    // se acaba de resolver una seleccion por recuadro (la consume el juego para filtrarla)
     uint32_t rectMultiMask       = 0;        // mascara espacial de los objetos que se pueden elegir en grupo con el recuadro (0 = sin filtro)
     uint32_t rectSingleMask      = 0;        // mascara de los objetos que solo se pueden elegir de uno en uno (ver update())
@@ -47,6 +48,10 @@ public:
     // y hay exactamente uno de rectSingleMask, se queda ese; en otro caso, ninguno. Con un solo objeto dentro no se filtra nada.
     // Que significa cada mascara lo decide el proyecto (el motor solo compara bits de la mascara espacial de cada objeto).
     void setRectMultiMask(uint32_t m)   { rectMultiMask = m; }
+    // Un script (que corre ANTES de update() en el fotograma del clic) pide que el clic izquierdo simple de ese fotograma conserve la seleccion
+    // actual en vez de sustituirla (p. ej. un clic en el suelo con unidades seleccionadas). Se consume solo; con Ctrl o con recuadro no aplica.
+    // Que es "suelo" lo decide el proyecto: el motor no lo sabe.
+    void keepSelectionOnThisClick()     { keepNextClick = true; }
     void setRectSingleMask(uint32_t m)  { rectSingleMask = m; }
     void setSelectedObject(Object3D *o);
     void addToSelection(Object3D *o);

@@ -230,12 +230,13 @@ void SelectionManager::cancelRectSelection()
 
 void SelectionManager::update()
 {
-    if (!pendingLeftClick) return;
+    if (!pendingLeftClick) { keepNextClick = false; return; }
     pendingLeftClick = false;
 
     auto *input = Components::get()->Input();
 
     if (isRectSelecting) {
+        keepNextClick = false;
         isRectSelecting = false;
         auto window = Components::get()->Window();
         const auto ids = window->readAsyncPickingRect();
@@ -274,12 +275,16 @@ void SelectionManager::update()
 
     // Click simple — respetar consumo de UI (Lua puede haberlo consumido en su onUpdate)
     if (input->isLeftClickConsumed()) {
+        keepNextClick = false;
         clearLeftClickedObject();
         return;
     }
 
     Object3D *clicked = pendingClickObject;
     pendingClickObject = nullptr;
+    const bool keep = keepNextClick;
+    keepNextClick = false;
+    if (keep && !pendingClickCtrl) return;   // el juego decidio que este clic (suelo) no cambia la seleccion
     if (pendingClickCtrl) {
         if (clicked != nullptr) addToSelection(clicked);
     } else {

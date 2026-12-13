@@ -22,6 +22,7 @@
 #include "../../../include/Brakeza.h"
 #include "../../../include/Misc/Logging.h"
 #include "../../../include/GUI/Widgets/GUIHelpers.h"
+#include "../../../include/GUI/AddOns/GUIAddonProjectSetup.h"
 #include "../../../include/GUI/Widgets/GUIFields.h"
 #include <cfloat>
 #include <functional>
@@ -50,6 +51,7 @@
 #include "../../../include/Loaders/SceneLoader.h"
 #include "../../../include/Loaders/FBXLightLoader.h"
 #include "../../../include/GUI/Inspectors/Mesh3DAnimationGUI.h"
+#include "../../../include/GUI/Inspectors/Mesh3DGUI.h"
 
 namespace
 {
@@ -81,7 +83,9 @@ namespace
 void GUIAddonMenu::Draw(GUIManager *gui)
 {
     if (ImGui::BeginMainMenuBar()) {
+        const bool projectLoaded = Components::get()->Scripting()->getCurrentProject() != nullptr;
         for (const auto & menu : gui->menus) {
+            if (menu.label == "Project" && !projectLoaded) continue;   // solo con un proyecto cargado
             if (ImGui::BeginMenu(menu.label.c_str())) {
                 menu.cb();
                 ImGui::EndMenu();
@@ -90,6 +94,62 @@ void GUIAddonMenu::Draw(GUIManager *gui)
         ImGui::EndMainMenuBar();
     }
     AboutMeModal();
+    ProjectConfirmModal();
+}
+
+namespace { int g_projectConfirm = 0; }   // 1 = guardar, 2 = cerrar (pendiente de confirmar)
+
+void GUIAddonMenu::MenuProject()
+{
+    auto project = Components::get()->Scripting()->getCurrentProject();
+    if (project == nullptr) return;
+
+    ImGui::Image(FileSystemGUI::Icon(IconGUI::PROJECT_INFO), GUIType::Sizes::ICON_SIZE_MENUS); ImGui::SameLine();
+    if (ImGui::MenuItem("Project info")) {
+        Brakeza::get()->GUI()->getProjectChecker().LoadProjectInfoDialog(project->getFilePath());
+    }
+    ImGui::Image(FileSystemGUI::Icon(IconGUI::SCRIPT_EDIT), GUIType::Sizes::ICON_SIZE_MENUS); ImGui::SameLine();
+    if (ImGui::MenuItem("Edit project...")) {
+        project->resetEditBuffers();
+        GUIAddonProjectSetup::openPopupEditProject = true;
+    }
+    ImGui::Image(FileSystemGUI::Icon(IconGUI::PROJECT_FILE), GUIType::Sizes::ICON_SIZE_MENUS); ImGui::SameLine();
+    if (ImGui::MenuItem("Build...")) {
+        project->resetEditBuffers();
+        Brakeza::get()->GUI()->getWindowStatus(GUIType::Window::PROJECT_BUILD)->isOpen = true;
+    }
+    ImGui::Separator();
+    ImGui::Image(FileSystemGUI::Icon(IconGUI::PROJECT_SAVE), GUIType::Sizes::ICON_SIZE_MENUS); ImGui::SameLine();
+    if (ImGui::MenuItem("Save project")) g_projectConfirm = 1;
+    ImGui::Image(FileSystemGUI::Icon(IconGUI::PROJECT_CLOSE), GUIType::Sizes::ICON_SIZE_MENUS); ImGui::SameLine();
+    if (ImGui::MenuItem("Close project")) g_projectConfirm = 2;
+}
+
+void GUIAddonMenu::ProjectConfirmModal()
+{
+    static int shown = 0;
+    if (g_projectConfirm != 0) {
+        shown = g_projectConfirm;
+        g_projectConfirm = 0;
+        ImGui::OpenPopup("Project confirm");
+    }
+    GUIHelpers::CenterNextWindow();
+    if (ImGui::BeginPopupModal("Project confirm", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
+        auto project = Components::get()->Scripting()->getCurrentProject();
+        ImGui::TextUnformatted(shown == 1 ? "This will overwrite the saved project file. Are you sure?"
+                                          : "Any unsaved changes will be lost. Are you sure?");
+        ImGui::Spacing();
+        if (ImGui::Button(shown == 1 ? "Save" : "Close", ImVec2(100, 0))) {
+            if (project != nullptr) {
+                if (shown == 1) ProjectLoader::SaveProject(project->getFilePath());
+                else            ProjectLoader::CloseCurrentProject();
+            }
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::SameLine();
+        if (ImGui::Button("Cancel", ImVec2(100, 0))) ImGui::CloseCurrentPopup();
+        ImGui::EndPopup();
+    }
 }
 
 void GUIAddonMenu::MenuBrakeza3D()
@@ -312,31 +372,18 @@ void GUIAddonMenu::MenuVideo()
     ImGui::Image(FileSystemGUI::Icon(IconGUI::RENDER_TEXTURE), GUIType::Sizes::ICON_SIZE_MENUS); ImGui::SameLine();
     ImGui::MenuItem("Textures",nullptr, &setup->TRIANGLE_MODE_TEXTURIZED);
 
-    const float focalMinValues = 0;
-    const float focalMaxValues = 1;
-    const float focalValueSens = 0.001;
-
     ImGui::SeparatorText("Post-processing");
     ImGui::Image(FileSystemGUI::Icon(IconGUI::VIDEO_DOF), GUIType::Sizes::ICON_SIZE_MENUS); ImGui::SameLine();
     ImGui::MenuItem("Enable Post-Processing Chain", "Ctrl+P", &Config::get()->ENABLE_POST_PROCESSING_CHAIN);
-    //ImGui::Image(FileSystemGUI::Icon(IconGUI::VIDEO_DOF), GUIType::Sizes::ICON_SIZE_MENUS); ImGui::SameLine();
-    //ImGui::MenuItem("Enable DOF", nullptr, &Config::get()->ENABLE_DOF_BLUR);
-    //if (Config::get()->ENABLE_DOF_BLUR) {
-    //    const float depthValueSens = 0.1;
-    //    const float depthMinValues = 0;
-    //    const float depthMaxValues = 100;
-    //    ImGui::DragScalar("Focal range", ImGuiDataType_Float, &Components::get()->Render()->getShaders()->shaderOGLDOFBlur->focalRange, focalValueSens, &focalMinValues, &focalMaxValues, "%f", 1.0f);
-    //    ImGui::DragScalar("Focal distance", ImGuiDataType_Float, &Components::get()->Render()->getShaders()->shaderOGLDOFBlur->focalDistance, focalValueSens, &focalMinValues, &focalMaxValues, "%f", 1.0f);
-    //    const int minBlurRadius = 0;
-    //    const int maxBlurRadius = 10;
-    //    ImGui::DragScalar("Blur radius", ImGuiDataType_S32, &Components::get()->Render()->getShaders()->shaderOGLDOFBlur->blurRadius,1.0f, &minBlurRadius, &maxBlurRadius, "%d", 1.0f);
-    //    ImGui::DragScalar("Intensity", ImGuiDataType_Float, &Components::get()->Render()->getShaders()->shaderOGLDOFBlur->intensity, focalValueSens, &focalMinValues, &focalMaxValues, "%f", 1.0f);
-    //    ImGui::DragScalar("Far Plane", ImGuiDataType_Float, &Components::get()->Render()->getShaders()->shaderOGLDOFBlur->farPlane, depthValueSens, &depthMinValues, &depthMaxValues, "%f", 1.0f);
-    //}
 
     ImGui::MenuItem("Enable Frustum Culling", nullptr, &Config::get()->ENABLE_FRUSTUM_CULLING);
 
-    Mesh3DAnimationDrawerGUI::DrawAnimationLODSettings(kMenuLabelW, kMenuValueW);
+    // LOD (animación y geometría) en su propio submenú: el menú de vídeo ya es largo
+    if (ImGui::BeginMenu("LOD")) {
+        Mesh3DAnimationDrawerGUI::DrawAnimationLODSettings(kMenuLabelW, kMenuValueW);
+        Mesh3DGUI::DrawGeometryLODSettings(kMenuLabelW, kMenuValueW);
+        ImGui::EndMenu();
+    }
 
     {
         GUIFields::Section sorting("Sorting", kMenuLabelW, kMenuValueW);

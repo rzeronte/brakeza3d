@@ -539,7 +539,7 @@
         "Components:Window():scheduleHoverPick / getHoverPickID",
         "Components:Render():getObjectByPickingID",
         "Components:Window():LoadCursorImage (24x24 PNG)",
-        "The same pattern in the RTS: assets/scripts/RTS/Systems/CursorManager.lua"
+        "The same pattern in the RTS: assets/scripts/Systems/CursorManager.lua"
       ]
     },
     {
@@ -604,7 +604,7 @@
         "The plane keeps the 16:9 shape of the video by using the real window aspect ratio",
         "image:isVideoFinished / stopVideo / setRemoved",
         "ObjectFactory.PlayVideoCutscene(path, fadeOut) for a blocking cutscene",
-        "The same pattern in the RTS intro: assets/scripts/RTS/Systems/MenuManager.lua"
+        "The same pattern in the RTS intro: assets/scripts/Systems/MenuManager.lua"
       ]
     },
     {

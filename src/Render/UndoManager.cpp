@@ -90,7 +90,7 @@ void UndoManager::captureExtra(Object3D *o, State &s)
 
     if (auto *m = dynamic_cast<Mesh3D *>(o)) {
         out.b(m->renderDefaultPipeline); out.b(m->frustumCullSubmeshes);
-        out.b(m->emissionEnabled); out.f(m->emissionIntensity);
+        out.b(m->emissionEnabled); out.f(m->emissionIntensity); out.f(m->surfaceMask);
         out.i(static_cast<int>(m->emissiveMaterials.size()));
         for (int idx : m->emissiveMaterials) out.i(idx);
     }
@@ -127,7 +127,7 @@ void UndoManager::applyExtra(Object3D *o, const State &s)
 
     if (auto *m = dynamic_cast<Mesh3D *>(o)) {
         m->renderDefaultPipeline = in.b(); m->frustumCullSubmeshes = in.b();
-        m->emissionEnabled = in.b(); m->emissionIntensity = in.f();
+        m->emissionEnabled = in.b(); m->emissionIntensity = in.f(); m->surfaceMask = in.f();
         m->emissiveMaterials.clear();
         for (int n = in.i(); n > 0; n--) m->emissiveMaterials.insert(in.i());
     }

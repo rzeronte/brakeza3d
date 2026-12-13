@@ -31,8 +31,8 @@ Brakeza *Brakeza::instance = nullptr;
 
 namespace {
     // Workers del pool de cómputo (carga de modelos/animaciones con Assimp). Antes fijo a 4 en una
-    // CPU de 12 hilos: la carga de la partida esperaba en cola con núcleos libres.
-    // Se dejan 2 hilos al principal/driver, y tope 8:
+    // CPU de 12 hilos: la carga de la partida esperaba en cola con núcleos libres (ver
+    // .claude/memory/loading-profile-report.md). Se dejan 2 hilos al principal/driver, y tope 8:
     // cada parseo de un FBX de personaje (~32 MB) ocupa bastante memoria mientras dura.
     size_t computeWorkerCount()
     {
@@ -243,7 +243,25 @@ void Brakeza::CaptureInputEvents(SDL_Event &e) const
     }
     imguiWasEnabled = imguiEnabled;
 
+    // Entrada virtual (jugador automatico): sus eventos entran por el mismo camino que los de SDL y los reales de ratón y teclado se descartan
+    auto *input = Components::get()->Input();
+    const bool virtualInput = input != nullptr && input->isVirtualMode();
+    if (virtualInput) {
+        input->mergeRealCameraKeys();   // modo "mirar": WASD/QE/ZC/flechas reales mueven la camara (no-op si no esta activo)
+        for (auto &ve : input->takeVirtualEvents()) onUpdateSDLPollEventComponents(&ve);
+    }
+
     while (SDL_PollEvent(&e)) {
+        if (virtualInput) {
+            switch (e.type) {
+                case SDL_MOUSEWHEEL:
+                    if (input->isMergeRealCamera()) { input->noteRealCameraInput(); break; }   // rueda real = zoom de camara en modo "mirar"
+                    continue;
+                case SDL_MOUSEMOTION: case SDL_MOUSEBUTTONDOWN: case SDL_MOUSEBUTTONUP:
+                case SDL_KEYDOWN: case SDL_KEYUP: case SDL_TEXTINPUT: continue;
+                default: break;
+            }
+        }
         Components::get()->Window()->CheckForResizeOpenGLWindow(e);
         onUpdateSDLPollEventComponents(&e);
         if (imguiEnabled) ImGui_ImplSDL2_ProcessEvent(&e);
@@ -490,6 +508,24 @@ bool Brakeza::ReadArgs(int argc, char **argv)
         cliOptions.autoload = true;
         cliOptions.project = result["p"].as<std::string>();
         LOG_MESSAGE("[Brakeza] Autoload project: %s", cliOptions.project.c_str());
+    }
+
+    // Juego construido (ProjectBuilder): sin "-p", "config/runtime.json" indica el proyecto a arrancar directamente
+    if (!cliOptions.autoload) {
+        const std::string runtimeFile = Config::get()->CONFIG_FOLDER + "runtime.json";
+        if (Tools::FileExists(runtimeFile.c_str())) {
+            if (char *raw = Tools::ReadFile(runtimeFile)) {
+                cJSON *json = cJSON_Parse(raw);
+                free(raw);
+                const cJSON *proj = json ? cJSON_GetObjectItemCaseSensitive(json, "project") : nullptr;
+                if (cJSON_IsString(proj) && proj->valuestring != nullptr && proj->valuestring[0] != '\0') {
+                    cliOptions.autoload = true;
+                    cliOptions.project = proj->valuestring;
+                    LOG_MESSAGE("[Brakeza] Runtime project: %s", cliOptions.project.c_str());
+                }
+                if (json) cJSON_Delete(json);
+            }
+        }
     }
 
     cliOptions.exitAfterSeconds = result.count("exit-after") ? result["exit-after"].as<float>() : 0.0f;

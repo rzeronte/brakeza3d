@@ -27,7 +27,7 @@ public:
     // TITLE/VERSION
     std::string ENGINE_TITLE = "Brakeza3D - By Eduardo Rodriguez Alvarez";
     std::string ABOUT_ME = "By Eduardo Rodriguez Alvarez";
-    std::string ENGINE_VERSION = "v0.26.10";
+    std::string ENGINE_VERSION = "v0.26.12";
 
     std::string ENGINE_WEBSITE = "https://www.brakeza.com";
     std::string ENGINE_SOURCE_WEBSITE = "https://github.com/rzeronte/brakeza3d";
@@ -128,6 +128,9 @@ public:
     // EngineObserver (brakeza_events.jsonl + estado cada 60 frames): diagnóstico para la IA. Apagado por
     // defecto; se activa con --observer-ai o desde el menú Logging.
     bool OBSERVER_AI_ENABLED = false;
+    // Proyecto construido sin código fuente: los scripts Lua se leen de "<x>.luac" (bytecode) en vez de "<x>.lua".
+    // Lo fija ProjectLoader::LoadProject desde la clave "precompiledScripts" del JSON del proyecto.
+    bool PRECOMPILED_SCRIPTS = false;
     bool ENABLE_IMGUI = true;
     bool ENABLE_IMGUI_TOOLBAR = true;
     bool ENABLE_IMGUI_STATUSBAR = true;

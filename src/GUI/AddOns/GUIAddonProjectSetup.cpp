@@ -21,6 +21,7 @@
 #include "../../../include/GUI/Windows/UIManagerGUI.h"
 #include "../../../include/Components/Components.h"
 #include "../../../include/GUI/AddOns/GUIAddonProjectSetup.h"
+#include "../../../include/Loaders/ProjectBuilder.h"
 #include "../../../include/GUI/AddOns/CustomTreeNode.h"
 #include "../../../include/GUI/Windows/FileSystemGUI.h"
 #include "../../../include/GUI/Windows/ScriptLuaGUI.h"
@@ -31,6 +32,12 @@
 
 // Static member definitions
 bool GUIAddonProjectSetup::openPopupEditProject = false;
+float GUIAddonProjectSetup::editGravity[3] = {0, 0, 0};
+int GUIAddonProjectSetup::editResWidth = 0;
+int GUIAddonProjectSetup::editResHeight = 0;
+bool GUIAddonProjectSetup::editResLocked = false;
+float GUIAddonProjectSetup::editVolumeFX = 0;
+float GUIAddonProjectSetup::editVolumeMusic = 0;
 bool GUIAddonProjectSetup::openPopupAdditiveScene = false;
 bool GUIAddonProjectSetup::additiveLoadScripts = false;
 bool GUIAddonProjectSetup::additiveLoadShaders = false;
@@ -1081,15 +1088,102 @@ void GUIAddonProjectSetup::DrawSceneCustomShaders()
     if (shown == 0) Drawable::WarningMessage("No results for this search");
 }
 
+void GUIAddonProjectSetup::DrawProjectBuildTab(Project *project)
+{
+    const bool building = ProjectBuilder::IsRunning();
+
+    ImGui::BeginDisabled(building);
+    {
+        GUIFields::Section buildFields("BUILD", 120.0f, 360.0f);
+        if (buildFields) {
+            GUIFields::String("Destination", project->editBuildDestination, sizeof(project->editBuildDestination));
+            GUIFields::String("Executable name", project->editBuildExecutable, sizeof(project->editBuildExecutable));
+            GUIFields::Check("Include source code", &project->editBuildIncludeSource);
+        }
+    }
+    ImGui::EndDisabled();
+
+    // Ruta final (una ruta relativa cuenta desde la carpeta del ejecutable)
+    if (project->editBuildDestination[0] != '\0') {
+        ImGui::TextDisabled("Output: %s/bin/%s",
+            Project::absolutePath(project->editBuildDestination).c_str(), project->editBuildExecutable);
+    }
+
+    if (!project->editBuildIncludeSource) {
+        ImGui::TextDisabled("Lua scripts are precompiled (.luac, next to each .lua) and only the .luac files are copied.");
+        ImGui::TextDisabled("The built project starts from the precompiled scripts (\"precompiledScripts\" in its JSON).");
+    } else {
+        ImGui::TextDisabled("Lua source files (.lua) are copied as they are.");
+    }
+    ImGui::TextDisabled("JSON files and the rest of the assets are copied unchanged.");
+    ImGui::Spacing();
+
+    const bool canBuild = !building
+        && project->editBuildDestination[0] != '\0'
+        && project->editBuildExecutable[0] != '\0';
+
+    ImGui::BeginDisabled(!canBuild);
+    if (ImGui::Button("Build", ImVec2(100, 0))) {
+        project->applyBuildEditBuffers();
+        ProjectLoader::SaveBuildSettings(project->getFilePath(), project->build);
+        ProjectBuilder::Start(project->build, project->getFilePath());
+    }
+    ImGui::EndDisabled();
+
+    if (building) {
+        ImGui::SameLine();
+        if (ImGui::Button("Stop", ImVec2(100, 0))) ProjectBuilder::RequestCancel();
+    }
+
+    if (building || ProjectBuilder::HasFinished()) {
+        ImGui::SameLine();
+        ImGui::ProgressBar(ProjectBuilder::GetProgress(), ImVec2(-FLT_MIN, 0));
+        if (ProjectBuilder::HasFinished() && !building) {
+            if (ProjectBuilder::LastSucceeded()) ImGui::TextColored(ImVec4(0.4f, 0.85f, 0.6f, 1.0f), "Build finished");
+            else                                 ImGui::TextColored(ImVec4(0.95f, 0.4f, 0.4f, 1.0f), "Build failed (see log)");
+        }
+    }
+
+    ImGui::BeginChild("BuildLog", ImVec2(0, 150), true);
+    for (const auto &line : ProjectBuilder::GetLog()) {
+        const bool isError = line.rfind("ERROR", 0) == 0 || line.find("FAILED") != std::string::npos;
+        if (isError) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.95f, 0.4f, 0.4f, 1.0f));
+        ImGui::TextWrapped("%s", line.c_str());
+        if (isError) ImGui::PopStyleColor();
+    }
+    if (building) ImGui::SetScrollHereY(1.0f);
+    ImGui::EndChild();
+}
+
+void GUIAddonProjectSetup::DrawWinProjectBuild()
+{
+    auto project = Components::get()->Scripting()->getCurrentProject();
+    if (project == nullptr) {
+        ImGui::TextDisabled("No project loaded");
+        return;
+    }
+    DrawProjectBuildTab(project);
+}
+
 void GUIAddonProjectSetup::DrawProjectEditPopup()
 {
     if (openPopupEditProject) {
         ImGui::OpenPopup("Edit Project");
         openPopupEditProject = false;
+
+        // Copias de trabajo: nada se aplica hasta pulsar Save
+        auto *cfg = Config::get();
+        auto *win = Components::get()->Window();
+        editGravity[0] = cfg->gravity.x; editGravity[1] = cfg->gravity.y; editGravity[2] = cfg->gravity.z;
+        editResWidth = win->getWidthRender();
+        editResHeight = win->getHeightRender();
+        editResLocked = win->isRenderResolutionLocked();
+        editVolumeFX = cfg->SOUND_VOLUME_FX;
+        editVolumeMusic = cfg->SOUND_VOLUME_MUSIC;
     }
 
     GUIHelpers::CenterNextWindow();
-    ImGui::SetNextWindowSize(ImVec2(450, 300), ImGuiCond_FirstUseEver);
+    ImGui::SetNextWindowSize(ImVec2(520, 430), ImGuiCond_FirstUseEver);
 
     if (ImGui::BeginPopupModal("Edit Project", nullptr, ImGuiWindowFlags_None)) {
         auto scripting = Components::get()->Scripting();
@@ -1107,14 +1201,52 @@ void GUIAddonProjectSetup::DrawProjectEditPopup()
 
         ImGui::Spacing();
 
-        {
-            GUIFields::Section projectFields("PROJECT", 90.0f, 360.0f);
-            if (projectFields) {
-                GUIFields::String("Project Name", project->editName, sizeof(project->editName));
-                GUIFields::Row("Description");
-                ImGui::InputTextMultiline("##v", project->editDescription, sizeof(project->editDescription),
-                    ImVec2(-FLT_MIN, 100), ImGuiInputTextFlags_AllowTabInput);
+        if (ImGui::BeginTabBar("EditProjectTabs")) {
+            if (ImGui::BeginTabItem("General")) {
+                ImGui::Spacing();
+                GUIFields::Section projectFields("PROJECT", 110.0f, 360.0f);
+                if (projectFields) {
+                    GUIFields::String("Project Name", project->editName, sizeof(project->editName));
+                    GUIFields::Row("Description");
+                    ImGui::InputTextMultiline("##v", project->editDescription, sizeof(project->editDescription),
+                        ImVec2(-FLT_MIN, 100), ImGuiInputTextFlags_AllowTabInput);
+                    GUIFields::Row("File");
+                    ImGui::TextDisabled("%s", project->getFilePath().c_str());
+                    GUIFields::Row("Assets folder");
+                    ImGui::TextDisabled("%s", AssetPaths::GetProjectRoot().c_str());
+                }
+                ImGui::EndTabItem();
             }
+            if (ImGui::BeginTabItem("Physics & Render")) {
+                ImGui::Spacing();
+                {
+                    GUIFields::Section physics("PHYSICS", 110.0f, 360.0f);
+                    if (physics) GUIFields::Float3("Gravity", editGravity, 0.01f, -1000.0f, 1000.0f, "%.3f");
+                }
+                ImGui::Spacing();
+                {
+                    GUIFields::Section render("RENDER", 110.0f, 360.0f);
+                    if (render) {
+                        GUIFields::Check("Fixed resolution", &editResLocked,
+                            "On: the render resolution stays fixed when the window is resized. Off: it follows the window.");
+                        ImGui::BeginDisabled(!editResLocked);
+                        GUIFields::Int("Width", &editResWidth, 1.0f, 64, 16384);
+                        GUIFields::Int("Height", &editResHeight, 1.0f, 64, 16384);
+                        ImGui::EndDisabled();
+                    }
+                }
+                ImGui::EndTabItem();
+            }
+            if (ImGui::BeginTabItem("Audio")) {
+                ImGui::Spacing();
+                GUIFields::Section audio("VOLUME", 110.0f, 360.0f);
+                if (audio) {
+                    GUIFields::Float("Music", &editVolumeMusic, 1.0f, GUIType::Levels::DRAG_VOLUME_MIN, GUIType::Levels::DRAG_VOLUME_MAX, "%.0f");
+                    GUIFields::Float("Effects (FX)", &editVolumeFX, 1.0f, GUIType::Levels::DRAG_VOLUME_MIN, GUIType::Levels::DRAG_VOLUME_MAX, "%.0f");
+                }
+                ImGui::EndTabItem();
+            }
+            ImGui::EndTabBar();
         }
 
         ImGui::Spacing();
@@ -1131,6 +1263,23 @@ void GUIAddonProjectSetup::DrawProjectEditPopup()
 
         if (ImGui::Button("Save", ImVec2(buttonWidth, 0))) {
             project->applyEditBuffers();
+
+            // Gravedad, volúmenes y resolución de render: estado vivo del motor que SaveProject serializa
+            auto *cfg = Config::get();
+            auto *win = Components::get()->Window();
+            cfg->gravity = Vertex3D(editGravity[0], editGravity[1], editGravity[2]);
+            Components::get()->Collisions()->setGravity(cfg->gravity);
+            cfg->SOUND_VOLUME_FX = editVolumeFX;
+            cfg->SOUND_VOLUME_MUSIC = editVolumeMusic;
+            Components::get()->Sound()->setSoundsVolume(static_cast<int>(editVolumeFX));
+            Components::get()->Sound()->setMusicVolume(static_cast<int>(editVolumeMusic));
+            if (editResLocked) {
+                if (!win->isRenderResolutionLocked() || editResWidth != win->getWidthRender() || editResHeight != win->getHeightRender()) {
+                    win->setRendererSize(editResWidth, editResHeight);
+                }
+            } else if (win->isRenderResolutionLocked()) {
+                win->unlockRenderResolution();
+            }
 
             // Update window title
             Config::get()->ENGINE_TITLE = project->getName();

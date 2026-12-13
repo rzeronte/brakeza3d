@@ -11,6 +11,7 @@
 #define BRAKEDA3D_COMPONENTINPUT_H
 
 #include <SDL2/SDL.h>
+#include <vector>
 #include "Component.h"
 #include "imgui.h"
 
@@ -43,6 +44,19 @@ class ComponentInput : public Component
     bool mouseInWindow = true;
 
     Uint8 *keyboard = nullptr;
+
+    // Entrada VIRTUAL (jugador automatico): con el modo activo se ignoran el ratón y el teclado reales y todo el estado
+    // (posición, botones, teclas) y los eventos salen de aquí, por el mismo camino que los de SDL (UpdateMouseStates,
+    // UpdateKeyboardStates, scripts...). Nada de cursor real: el PC del usuario queda libre.
+    bool virtualMode = false;
+    int virtualMouseX = 0;
+    int virtualMouseY = 0;
+    Uint32 virtualButtons = 0;
+    Uint8 virtualKeys[SDL_NUM_SCANCODES] = {};
+    bool  mergeRealCamera = false;                       // modo "mirar": las teclas/rueda de camara REALES pasan aunque la entrada sea virtual
+    Uint32 lastRealCameraMs = 0;
+    bool  realCameraApplied[SDL_NUM_SCANCODES] = {};
+    std::vector<SDL_Event> virtualEvents;
     std::unordered_map<SDL_Keycode, bool> keyboardEvents;
 
     Uint8 controllerButtonA = 0;
@@ -187,6 +201,22 @@ public:
     [[maybe_unused]] bool isCharPressed(const char *character) const;
     void consumeLeftClick()                   { leftClickConsumedByUI = true; }
     [[nodiscard]] bool isLeftClickConsumed() const { return leftClickConsumedByUI; }
+
+    // --- Entrada virtual (ver arriba). Coordenadas en píxeles de la ventana. button: 1 izq, 2 central, 3 der.
+    void setVirtualMode(bool enabled);
+    [[nodiscard]] bool isVirtualMode() const                        { return virtualMode; }
+    void virtualMouseMove(int x, int y);
+    void virtualMouseButton(int button, bool down);
+    void virtualMouseWheel(int dy);
+    void virtualKey(int scancode, bool down);
+    // Modo "mirar" del jugador automatico: la camara (WASD, Q/E, Z/C, flechas, rueda) responde tambien al teclado y la rueda reales
+    void setVirtualMergeReal(bool enabled)          { mergeRealCamera = enabled; }
+    [[nodiscard]] bool isMergeRealCamera() const    { return virtualMode && mergeRealCamera; }
+    void noteRealCameraInput()                      { lastRealCameraMs = SDL_GetTicks(); }
+    [[nodiscard]] float realCameraIdleSecs() const  { return lastRealCameraMs == 0 ? 9999.0f : (float) (SDL_GetTicks() - lastRealCameraMs) / 1000.0f; }
+    void mergeRealCameraKeys();
+    // Eventos pendientes (los toma Brakeza al empezar el fotograma y los reparte a los componentes como los de SDL)
+    std::vector<SDL_Event> takeVirtualEvents();
 
     void HandleWindowEvents(SDL_Event *event, bool &);
     // Cancela cualquier interacción de ratón en curso (arrastres, botones) y suspende el estado de

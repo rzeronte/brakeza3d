@@ -249,6 +249,7 @@ public:
     void setIndexCurrentAnimation(int indexCurrentAnimation);
     void CheckIfEndAnimation();
     void FillOGLBuffers() override;
+    const GeometryLODLevel *resolveGeometryLOD(size_t meshIdx, int level) override;
     void FillAnimationBoneDataOGLBuffers();
     // bake=false: solo calcula las matrices de huesos (boneTransformCachePerMesh); sin la pasada de
     // transform feedback que hornea la pose en feedbackBuffer (ver NeedsBakedPose)

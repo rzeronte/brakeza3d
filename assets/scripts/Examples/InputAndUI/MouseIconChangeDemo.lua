@@ -24,7 +24,7 @@
 --   0                         automatic again
 --   H                         show / hide the panel
 
--- Iconos propios de esta demo (assets/icons/cursors/, PNG de 24x24): se pueden cambiar sin afectar al RTS, que tiene los suyos en assets/icons/RTS/
+-- Iconos propios de esta demo (assets/icons/cursors/, PNG de 24x24): se pueden cambiar sin afectar al RTS, que tiene los suyos en assets/icons/
 local ICONS = {
     default = "../assets/icons/mouse.png",
     select  = "../assets/icons/cursors/cursor_select.png",

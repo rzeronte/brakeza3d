@@ -570,6 +570,10 @@ void ShaderBaseCustomOGLCode::addDataType(const char *name, const char *type, cJ
             LUAValue = nullptr;
             break;
         }
+        case ShaderOpenGLCustomDataType::GSURFACE: {
+            LUAValue = nullptr;
+            break;
+        }
         default:
             break;
     }
@@ -664,6 +668,12 @@ void ShaderBaseCustomOGLCode::setDataTypesUniforms()
                 IncreaseNumberTextures();
                 break;
             }
+            case ShaderOpenGLCustomDataType::GSURFACE: {
+                auto globalTexture = Components::get()->Window()->getGBuffer().surfaceMask;
+                setTexture(type.name, globalTexture, numTextures);
+                IncreaseNumberTextures();
+                break;
+            }
             default:
                 break;
         }
@@ -753,6 +763,11 @@ void ShaderBaseCustomOGLCode::AddDataTypeEmpty(const char *name, const char *typ
         }
         case ShaderOpenGLCustomDataType::GPOSITION: {
             LOG_MESSAGE("[ShaderBaseCustomOGLCode] Added GPOSITION type: %s => %s", name, type);
+            typeValue = nullptr;
+            break;
+        }
+        case ShaderOpenGLCustomDataType::GSURFACE: {
+            LOG_MESSAGE("[ShaderBaseCustomOGLCode] Added GSURFACE type: %s => %s", name, type);
             typeValue = nullptr;
             break;
         }

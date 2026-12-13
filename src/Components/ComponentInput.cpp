@@ -289,7 +289,103 @@ void ComponentInput::CancelMouseInteraction()
 
 void ComponentInput::ResetKeyboardMapping()
 {
-    keyboard = (unsigned char *) SDL_GetKeyboardState(nullptr);
+    keyboard = virtualMode ? virtualKeys : (unsigned char *) SDL_GetKeyboardState(nullptr);
+}
+
+void ComponentInput::setVirtualMode(bool enabled)
+{
+    if (virtualMode == enabled) return;
+    virtualMode = enabled;
+    virtualButtons = 0;
+    virtualEvents.clear();
+    for (auto &k : virtualKeys) k = 0;
+    if (enabled) {
+        // el cursor virtual empieza donde esté el real, sin moverlo
+        SDL_GetMouseState(&virtualMouseX, &virtualMouseY);
+    }
+    ResetKeyboardMapping();
+}
+
+void ComponentInput::mergeRealCameraKeys()
+{
+    if (!virtualMode || !mergeRealCamera) return;
+    static const SDL_Scancode camKeys[] = {
+        SDL_SCANCODE_W, SDL_SCANCODE_A, SDL_SCANCODE_S, SDL_SCANCODE_D, SDL_SCANCODE_Q, SDL_SCANCODE_E,
+        SDL_SCANCODE_Z, SDL_SCANCODE_C, SDL_SCANCODE_UP, SDL_SCANCODE_DOWN, SDL_SCANCODE_LEFT, SDL_SCANCODE_RIGHT
+    };
+    const Uint8 *real = SDL_GetKeyboardState(nullptr);
+    for (const SDL_Scancode sc : camKeys) {
+        const bool down = real[sc] != 0;
+        if (down) noteRealCameraInput();
+        if (down != realCameraApplied[sc]) {
+            realCameraApplied[sc] = down;
+            virtualKey(sc, down);
+        }
+    }
+}
+
+void ComponentInput::virtualMouseMove(int x, int y)
+{
+    if (!virtualMode) return;
+    SDL_Event e;
+    SDL_zero(e);
+    e.type = SDL_MOUSEMOTION;
+    e.motion.x = x;
+    e.motion.y = y;
+    e.motion.xrel = x - virtualMouseX;
+    e.motion.yrel = y - virtualMouseY;
+    e.motion.state = virtualButtons;
+    virtualMouseX = x;
+    virtualMouseY = y;
+    virtualEvents.push_back(e);
+}
+
+void ComponentInput::virtualMouseButton(int button, bool down)
+{
+    if (!virtualMode) return;
+    const Uint32 mask = SDL_BUTTON(button);
+    if (down) virtualButtons |= mask; else virtualButtons &= ~mask;
+    SDL_Event e;
+    SDL_zero(e);
+    e.type = down ? SDL_MOUSEBUTTONDOWN : SDL_MOUSEBUTTONUP;
+    e.button.button = (Uint8) button;
+    e.button.state = down ? SDL_PRESSED : SDL_RELEASED;
+    e.button.clicks = 1;
+    e.button.x = virtualMouseX;
+    e.button.y = virtualMouseY;
+    virtualEvents.push_back(e);
+}
+
+void ComponentInput::virtualMouseWheel(int dy)
+{
+    if (!virtualMode) return;
+    SDL_Event e;
+    SDL_zero(e);
+    e.type = SDL_MOUSEWHEEL;
+    e.wheel.y = dy;
+    virtualEvents.push_back(e);
+}
+
+void ComponentInput::virtualKey(int scancode, bool down)
+{
+    if (!virtualMode || scancode <= 0 || scancode >= SDL_NUM_SCANCODES) return;
+    const bool repeat = virtualKeys[scancode] != 0 && down;
+    virtualKeys[scancode] = down ? 1 : 0;
+    SDL_Event e;
+    SDL_zero(e);
+    e.type = down ? SDL_KEYDOWN : SDL_KEYUP;
+    e.key.state = down ? SDL_PRESSED : SDL_RELEASED;
+    e.key.repeat = repeat ? 1 : 0;
+    e.key.keysym.scancode = (SDL_Scancode) scancode;
+    e.key.keysym.sym = SDL_GetKeyFromScancode((SDL_Scancode) scancode);
+    virtualEvents.push_back(e);
+}
+
+std::vector<SDL_Event> ComponentInput::takeVirtualEvents()
+{
+    std::vector<SDL_Event> out;
+    out.swap(virtualEvents);
+    return out;
 }
 
 void ComponentInput::UpdateMouseStates(SDL_Event *event)
@@ -332,14 +428,21 @@ void ComponentInput::ResetMouseMapping()
     mouseWheelY = 0;
 
     // Siempre actualizar posición raw y botón central, independientemente de ImGui
-    unsigned int rawButtons = SDL_GetMouseState(&rawMouseX, &rawMouseY);
+    unsigned int rawButtons;
+    if (virtualMode) {
+        rawMouseX = virtualMouseX; rawMouseY = virtualMouseY;
+        rawButtons = virtualButtons;
+        mouseButtonsSuspended = false;
+    } else {
+        rawButtons = SDL_GetMouseState(&rawMouseX, &rawMouseY);
+    }
 
     // ¿Cursor realmente sobre nuestra ventana y con foco? (SDL mantiene el foco de ratón con los
     // eventos ENTER/LEAVE; mientras hay captura -botón pulsado- se conserva aunque salga).
     SDL_Window* sdlWindow = window->getWindow();
-    mouseInWindow = sdlWindow != nullptr
+    mouseInWindow = virtualMode || (sdlWindow != nullptr
                  && SDL_GetMouseFocus()    == sdlWindow
-                 && SDL_GetKeyboardFocus() == sdlWindow;
+                 && SDL_GetKeyboardFocus() == sdlWindow);
 
     // Botones suspendidos tras perder el foco (ver CancelMouseInteraction): el estado de SDL puede
     // ser un "pulsado" rancio. Se levanta en cuanto SDL deja de marcar botones (vuelve a ser fiable)
@@ -351,7 +454,7 @@ void ComponentInput::ResetMouseMapping()
     // (a petición: que no siga "arrastrando" fuera ni al volver). Con el ratón capturado (botón
     // pulsado) SDL no garantiza el evento LEAVE, así que se compara la posición GLOBAL del cursor
     // (válida aunque esté capturado) con el rectángulo de cliente de la ventana.
-    if (!mouseButtonsSuspended && (rawButtons & anyButton) != 0 && sdlWindow != nullptr) {
+    if (!virtualMode && !mouseButtonsSuspended && (rawButtons & anyButton) != 0 && sdlWindow != nullptr) {
         int gx, gy, wx, wy, ww, wh;
         SDL_GetGlobalMouseState(&gx, &gy);
         SDL_GetWindowPosition(sdlWindow, &wx, &wy);
@@ -369,7 +472,12 @@ void ComponentInput::ResetMouseMapping()
         return;
     }
 
-    this->mouseButtons = SDL_GetMouseState(&mouseX, &mouseY);
+    if (virtualMode) {
+        mouseX = virtualMouseX; mouseY = virtualMouseY;
+        this->mouseButtons = virtualButtons;
+    } else {
+        this->mouseButtons = SDL_GetMouseState(&mouseX, &mouseY);
+    }
 
     if (!mouseButtonsSuspended && (mouseButtons & SDL_BUTTON_LMASK) != 0) {
         mouseLeftButton = true;

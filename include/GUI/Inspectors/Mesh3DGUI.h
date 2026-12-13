@@ -22,6 +22,8 @@ class Mesh3DGUI
 {
 public:
     static void DrawPropertiesGUI(Mesh3D *o);
+    // Apartado global del LOD de geometría (menú Render): ajustes, estadísticas del último frame y regeneración
+    static void DrawGeometryLODSettings(float labelWidth, float valueWidth);
 };
 
 #endif //BRAKEZA3D_MESH3DGUI_H

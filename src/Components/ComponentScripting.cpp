@@ -75,11 +75,8 @@ void ComponentScripting::onUpdate()
         // directo (tinte/contorno de edificios...) usaba la de la trama anterior y, con la cámara moviéndose, iba un frame retrasado.
         Components::get()->Render()->UpdateCameraUBO();
         RunScripts();
-        // Tras todos los scripts: separa los agentes (CrowdSolver) con las posiciones que acaban de fijar
-        auto &measures = Profiler::get()->getComponentMeasures();
-        Profiler::StartMeasure(measures, "CrowdStep");
-        Brakeza::get()->getCrowd().step(Brakeza::get()->getScriptDeltaTime());
-        Profiler::EndMeasure(measures, "CrowdStep");
+        // El CrowdSolver ya NO corre aqui: tras los scripts globales aun faltan los de objeto (UnitController...), que corren en
+        // ComponentRender::onUpdateSceneObjects; el solver va justo despues de ellos (ver alli) para corregir la posicion final del fotograma.
     }
 }
 
@@ -354,6 +351,20 @@ void ComponentScripting::UpdateScriptSearchPath()
     const std::string root = AssetPaths::GetProjectRoot();
     if (!root.empty()) {
         path = root + "scripts/?.lua;" + root + "scripts/?/init.lua;" + path;
+    }
+    if (Config::get()->PRECOMPILED_SCRIPTS) {
+        // Build sin código fuente: require() carga el bytecode "<x>.luac" (luaL_loadfile acepta ficheros binarios)
+        std::string compiled;
+        size_t start = 0;
+        while (start <= path.size()) {
+            size_t end = path.find(';', start);
+            if (end == std::string::npos) end = path.size();
+            std::string entry = path.substr(start, end - start);
+            if (entry.size() > 4 && entry.compare(entry.size() - 4, 4, ".lua") == 0) entry += "c";
+            if (!entry.empty()) compiled += (compiled.empty() ? "" : ";") + entry;
+            start = end + 1;
+        }
+        path = compiled;
     }
     lua["package"]["path"] = path;
 }

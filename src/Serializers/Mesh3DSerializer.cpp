@@ -35,6 +35,7 @@ cJSON* Mesh3DSerializer::JsonByObject(Object3D *o)
     cJSON_AddBoolToObject(root, "enableLights", mesh->isEnableLights());
     cJSON_AddBoolToObject(root, "renderDefaultPipeline", mesh->isRenderPipelineDefault());
     cJSON_AddBoolToObject(root, "frustumCullSubmeshes", mesh->isFrustumCullSubmeshes());
+    if (mesh->getGeometryLODMode() != GeometryLODMode::Auto) cJSON_AddNumberToObject(root, "geoLodMode", static_cast<int>(mesh->getGeometryLODMode()));   // opcional: solo si no es el de por defecto
     if (!mesh->getInstancesFile().empty()) {   // opcional: solo los Mesh3D con lista de instancias (MeshInstances)
         cJSON_AddStringToObject(root, "instancesFile", mesh->getInstancesFile().c_str());
         cJSON_AddNumberToObject(root, "instanceMaxDistance", mesh->getInstanceMaxDistance());
@@ -42,6 +43,7 @@ cJSON* Mesh3DSerializer::JsonByObject(Object3D *o)
     cJSON_AddBoolToObject(root, "emissionEnabled", mesh->isEmissionEnabled());
     cJSON_AddBoolToObject(root, "mipmaps", mesh->isMipmaps());
     cJSON_AddNumberToObject(root, "emissionIntensity", std::min(mesh->getEmissionIntensity(), 1.0f));   // >1 = destello transitorio, no se guarda
+    if (mesh->getSurfaceMask() > 0.0f) cJSON_AddNumberToObject(root, "surfaceMask", mesh->getSurfaceMask());   // opcional: ausente = 0 (sin etiqueta)
     if (mesh->hasEmissiveMaterials()) {
         cJSON *mats = cJSON_CreateArray();
         for (int idx : mesh->getEmissiveMaterials()) cJSON_AddItemToArray(mats, cJSON_CreateNumber(idx));
@@ -81,6 +83,8 @@ void Mesh3DSerializer::ApplyJsonToObject(cJSON *json, Object3D *o)
     if (renderDefaultItem) mesh->setRenderPipelineDefault(renderDefaultItem->valueint);
     auto *frustumCullItem = cJSON_GetObjectItemCaseSensitive(json, "frustumCullSubmeshes");
     if (frustumCullItem) mesh->setFrustumCullSubmeshes(frustumCullItem->valueint);
+    if (auto *glod = cJSON_GetObjectItemCaseSensitive(json, "geoLodMode"); cJSON_IsNumber(glod))
+        mesh->setGeometryLODMode(glod->valueint == static_cast<int>(GeometryLODMode::Off) ? GeometryLODMode::Off : GeometryLODMode::Auto);
     // Opcionales: solo los Mesh3D con lista de instancias. La distancia va ANTES del fichero (no hace falta, pero asi no se
     // recalcula la caja de culling con un valor a medias)
     auto *instMaxDistItem = cJSON_GetObjectItemCaseSensitive(json, "instanceMaxDistance");
@@ -94,6 +98,8 @@ void Mesh3DSerializer::ApplyJsonToObject(cJSON *json, Object3D *o)
     if (emissionEnabledItem) mesh->setEmissionEnabled(cJSON_IsTrue(emissionEnabledItem));
     auto *emissionIntensityItem = cJSON_GetObjectItemCaseSensitive(json, "emissionIntensity");
     if (emissionIntensityItem) mesh->setEmissionIntensity((float) emissionIntensityItem->valuedouble);
+    auto *surfaceMaskItem = cJSON_GetObjectItemCaseSensitive(json, "surfaceMask");   // opcional: escenas anteriores = 0
+    if (surfaceMaskItem) mesh->setSurfaceMask((float) surfaceMaskItem->valuedouble);
     auto *emissiveMatsItem = cJSON_GetObjectItemCaseSensitive(json, "emissiveMaterials");   // opcional: ausente = todo el mesh
     if (cJSON_IsArray(emissiveMatsItem)) {
         cJSON *it = nullptr;

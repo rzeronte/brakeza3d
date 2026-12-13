@@ -16,8 +16,17 @@
 
 #include <string>
 #include <cstring>
+#include <cctype>
+#include <filesystem>
 
 #include "ProjectChecker.h"
+
+// Ajustes de "Build" del proyecto (ventana Edit Project -> Build). Se guardan en la clave "build" del JSON del proyecto.
+struct ProjectBuildSettings {
+    std::string destination;                 // carpeta de salida
+    std::string executableName;              // nombre del ejecutable (sin extensión)
+    bool includeSource = true;               // false -> solo bytecode (.luac), sin .lua
+};
 
 class Project {
 public:
@@ -35,6 +44,8 @@ public:
     }
 
     [[nodiscard]] std::string getFilePath() const           { return filePath; }
+
+    ProjectBuildSettings build;
     [[nodiscard]] ProjectChecker getChecker() const         { return checker; }
 
     [[nodiscard]] std::string getName() const               { return name; }
@@ -48,15 +59,54 @@ public:
     // Edit buffers for popup
     char editName[256] = "";
     char editDescription[1024] = "";
+    char editBuildDestination[512] = "";
+    char editBuildExecutable[128] = "";
+    bool editBuildIncludeSource = true;
 
     void resetEditBuffers() {
+        memset(editName, 0, sizeof(editName));
+        memset(editDescription, 0, sizeof(editDescription));
+        memset(editBuildDestination, 0, sizeof(editBuildDestination));
+        memset(editBuildExecutable, 0, sizeof(editBuildExecutable));
         strncpy(editName, name.c_str(), sizeof(editName) - 1);
         strncpy(editDescription, description.c_str(), sizeof(editDescription) - 1);
+        strncpy(editBuildDestination, build.destination.c_str(), sizeof(editBuildDestination) - 1);
+        strncpy(editBuildExecutable, build.executableName.c_str(), sizeof(editBuildExecutable) - 1);
+        editBuildIncludeSource = build.includeSource;
+
+        // Por defecto: carpeta "build/<nombre del proyecto>" junto a la raíz del motor (ya ignorada por git) y ejecutable con el nombre del proyecto
+        const std::string safeName = fileSafeName(name);
+        if (build.destination.empty() && !safeName.empty())
+            strncpy(editBuildDestination, absolutePath("../build/" + safeName).c_str(), sizeof(editBuildDestination) - 1);
+        if (build.executableName.empty() && !safeName.empty())
+            strncpy(editBuildExecutable, safeName.c_str(), sizeof(editBuildExecutable) - 1);
+    }
+
+    // Ruta absoluta (las relativas cuentan desde la carpeta del ejecutable, que es el directorio de trabajo del motor)
+    static std::string absolutePath(const std::string &value) {
+        std::error_code ec;
+        auto p = std::filesystem::absolute(value, ec).lexically_normal();
+        return ec ? value : p.generic_string();
+    }
+
+    // Nombre apto para carpeta/ejecutable: letras, dígitos, espacio, '_', '-' y '.'; el resto pasa a '_'
+    static std::string fileSafeName(const std::string &value) {
+        std::string out;
+        for (unsigned char c : value) out += (std::isalnum(c) || c == ' ' || c == '_' || c == '-' || c == '.') ? (char) c : '_';
+        while (!out.empty() && (out.back() == ' ' || out.back() == '.')) out.pop_back();
+        return out;
     }
 
     void applyEditBuffers() {
         name = editName;
         description = editDescription;
+        applyBuildEditBuffers();
+    }
+
+    void applyBuildEditBuffers() {
+        build.destination = editBuildDestination;
+        build.executableName = editBuildExecutable;
+        build.includeSource = editBuildIncludeSource;
     }
 
 private:

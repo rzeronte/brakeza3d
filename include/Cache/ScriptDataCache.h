@@ -15,6 +15,10 @@
 
 class ScriptDataCache : public ResourceCacheBase {
 public:
+    // Fichero que realmente se lee para el código de `path`: con Config::PRECOMPILED_SCRIPTS, "<x>.lua" -> "<x>.luac"
+    // (bytecode generado por ProjectBuilder); si no, `path` tal cual.
+    static std::string CodePath(const std::string &path);
+
     std::string getOrLoad(const FilePath::ScriptFile& path);
     void release(const FilePath::ScriptFile& path);
 

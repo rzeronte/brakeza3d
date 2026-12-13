@@ -11,6 +11,7 @@
 // Created by Eduardo on 28/01/2025.
 //
 
+#include "../../include/Render/GeometryLOD.h"
 #include "../../include/Loaders/ProjectLoader.h"
 #include "../../include/Brakeza.h"
 #include "../../include/Misc/Tools.h"
@@ -80,6 +81,10 @@ void ProjectLoader::LoadProject(const FilePath::ProjectFile &filename)
     } else {
         AssetPaths::SetProjectRoot("");
     }
+    // Proyecto construido sin código fuente (ProjectBuilder): los scripts se cargan de "<x>.luac" (bytecode). Se fija ANTES de
+    // UpdateScriptSearchPath() y de crear cualquier ScriptLUA.
+    Config::get()->PRECOMPILED_SCRIPTS = cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(contentJSON, "precompiledScripts"));
+    if (Config::get()->PRECOMPILED_SCRIPTS) LOG_MESSAGE("[ProjectLoader] Precompiled scripts mode (.luac)");
     scripting->UpdateScriptSearchPath();   // require(): scripts del proyecto antes que los del core
 
     // Bibliotecas de animaciones compartidas del proyecto (opcional, una por familia de esqueleto): los personajes exportados sin animaciones
@@ -120,6 +125,35 @@ void ProjectLoader::LoadProject(const FilePath::ProjectFile &filename)
         c.farHz        = num("farHz", c.farHz);
         Mesh3DAnimation::LodSanitizeSettings();
         LOG_MESSAGE("[ProjectLoader] Animation LOD: %s (full >= %.0f px, far < %.0f px, %.0f/%.0f Hz)", c.enabled ? "on" : "off", c.fullDetailPx, c.farPx, c.midHz, c.farHz);
+    }
+
+    // LOD de geometría del proyecto (opcional): {"enabled": true, "levels": 3, "px": [220,110,50], "ratio": [0.5,0.25,0.12], "maxError": 0.05, "minTriangles": 300, "hysteresis": 0.15}
+    GeometryLOD::settings = GeometryLODSettings();
+    GeometryLOD::Invalidate();
+    if (auto *glod = cJSON_GetObjectItemCaseSensitive(contentJSON, "geometryLOD"); cJSON_IsObject(glod)) {
+        auto &c = GeometryLOD::settings;
+        auto num = [glod](const char *key, float dflt) {
+            auto *v = cJSON_GetObjectItemCaseSensitive(glod, key);
+            return cJSON_IsNumber(v) ? static_cast<float>(v->valuedouble) : dflt;
+        };
+        auto arr = [glod](const char *key, float *out) {
+            auto *a = cJSON_GetObjectItemCaseSensitive(glod, key);
+            if (!cJSON_IsArray(a)) return;
+            for (int i = 0; i < GEOMETRY_LOD_MAX_LEVELS && i < cJSON_GetArraySize(a); i++) {
+                auto *v = cJSON_GetArrayItem(a, i);
+                if (cJSON_IsNumber(v)) out[i] = static_cast<float>(v->valuedouble);
+            }
+        };
+        if (auto *e = cJSON_GetObjectItemCaseSensitive(glod, "enabled"); cJSON_IsBool(e)) c.enabled = cJSON_IsTrue(e);
+        c.levels = static_cast<int>(num("levels", static_cast<float>(c.levels)));
+        arr("px", c.px);
+        arr("ratio", c.ratio);
+        c.maxError = num("maxError", c.maxError);
+        c.minTriangles = static_cast<int>(num("minTriangles", static_cast<float>(c.minTriangles)));
+        c.hysteresis = num("hysteresis", c.hysteresis);
+        c.buildBudgetMs = num("buildBudgetMs", c.buildBudgetMs);
+        GeometryLOD::Sanitize();
+        LOG_MESSAGE("[ProjectLoader] Geometry LOD: %s (%d levels)", c.enabled ? "on" : "off", c.levels);
     }
 
     if (cJSON_GetObjectItemCaseSensitive(contentJSON, "name") != nullptr) {
@@ -289,10 +323,47 @@ void ProjectLoader::LoadProject(const FilePath::ProjectFile &filename)
         }
     }
 
-    Components::get()->Scripting()->setCurrentProject(new Project(filename));
+    auto *project = new Project(filename);
+    if (const cJSON *buildJSON = cJSON_GetObjectItemCaseSensitive(contentJSON, "build"); cJSON_IsObject(buildJSON)) {
+        const cJSON *dest = cJSON_GetObjectItemCaseSensitive(buildJSON, "destination");
+        const cJSON *exe  = cJSON_GetObjectItemCaseSensitive(buildJSON, "executableName");
+        const cJSON *src  = cJSON_GetObjectItemCaseSensitive(buildJSON, "includeSource");
+        if (cJSON_IsString(dest) && dest->valuestring) project->build.destination = dest->valuestring;
+        if (cJSON_IsString(exe) && exe->valuestring)   project->build.executableName = exe->valuestring;
+        if (cJSON_IsBool(src)) project->build.includeSource = cJSON_IsTrue(src);
+    }
+    Components::get()->Scripting()->setCurrentProject(project);
     FileSystemGUI::autoExpandProject = true;
 
     cJSON_Delete(contentJSON);
+}
+
+cJSON *ProjectLoader::BuildSettingsToJSON(const ProjectBuildSettings &b)
+{
+    cJSON *o = cJSON_CreateObject();
+    cJSON_AddStringToObject(o, "destination", b.destination.c_str());
+    cJSON_AddStringToObject(o, "executableName", b.executableName.c_str());
+    cJSON_AddBoolToObject(o, "includeSource", b.includeSource);
+    return o;
+}
+
+// Escribe SOLO la clave "build" en el JSON del proyecto en disco, sin reserializar el resto (SaveProject no conserva todas las claves)
+bool ProjectLoader::SaveBuildSettings(const FilePath::ProjectFile &filename, const ProjectBuildSettings &settings)
+{
+    char *raw = Tools::ReadFile(filename);
+    if (raw == nullptr) return false;
+    cJSON *root = cJSON_Parse(raw);
+    free(raw);
+    if (root == nullptr) return false;
+
+    cJSON_DeleteItemFromObjectCaseSensitive(root, "build");
+    cJSON_AddItemToObject(root, "build", BuildSettingsToJSON(settings));
+
+    char *printed = cJSON_Print(root);
+    Tools::WriteToFile(filename, printed);
+    free(printed);
+    cJSON_Delete(root);
+    return true;
 }
 
 void ProjectLoader::SaveProject(const FilePath::ProjectFile &filename)
@@ -327,13 +398,33 @@ void ProjectLoader::SaveProject(const FilePath::ProjectFile &filename)
         cJSON_AddNumberToObject(lod, "midHz", c.midHz);
         cJSON_AddNumberToObject(lod, "farHz", c.farHz);
     }
+    {
+        const auto &c = GeometryLOD::settings;
+        cJSON *glod = cJSON_AddObjectToObject(root, "geometryLOD");
+        cJSON_AddBoolToObject(glod, "enabled", c.enabled);
+        cJSON_AddNumberToObject(glod, "levels", c.levels);
+        cJSON *px = cJSON_AddArrayToObject(glod, "px");
+        cJSON *ratio = cJSON_AddArrayToObject(glod, "ratio");
+        for (int i = 0; i < GEOMETRY_LOD_MAX_LEVELS; i++) {
+            cJSON_AddItemToArray(px, cJSON_CreateNumber(c.px[i]));
+            cJSON_AddItemToArray(ratio, cJSON_CreateNumber(c.ratio[i]));
+        }
+        cJSON_AddNumberToObject(glod, "maxError", c.maxError);
+        cJSON_AddNumberToObject(glod, "minTriangles", c.minTriangles);
+        cJSON_AddNumberToObject(glod, "hysteresis", c.hysteresis);
+        cJSON_AddNumberToObject(glod, "buildBudgetMs", c.buildBudgetMs);
+    }
     cJSON_AddItemToObject(root, "gravity", ToolsJSON::Vertex3DToJSON(Config::get()->gravity));
+    if (Config::get()->PRECOMPILED_SCRIPTS) cJSON_AddBoolToObject(root, "precompiledScripts", true);   // se conserva al guardar
+    if (project != nullptr) cJSON_AddItemToObject(root, "build", BuildSettingsToJSON(project->build));
 
     // scripts
     cJSON *sceneScriptsArray = cJSON_CreateArray();
     for (auto &script : Components::get()->Scripting()->getProjectScripts()) {
         cJSON *scriptSceneSON = cJSON_CreateObject();
-        cJSON_AddStringToObject(scriptSceneSON, "name", script->getScriptFilename().c_str());
+        cJSON_AddStringToObject(scriptSceneSON, "name", script->getName().c_str());
+        cJSON_AddStringToObject(scriptSceneSON, "codeFile", script->getScriptFilename().c_str());
+        cJSON_AddStringToObject(scriptSceneSON, "typesFile", script->getTypesFile().c_str());
         cJSON_AddItemToArray(sceneScriptsArray, scriptSceneSON);
     }
     // Los condicionados que no se cargaron (onlyWithCliParam) se conservan tal cual
@@ -400,7 +491,25 @@ void ProjectLoader::SaveProject(const FilePath::ProjectFile &filename)
     cJSON_AddItemToObject(threadPoolsJSON, "images",  serializePool(Brakeza::get()->PoolImages()));
     cJSON_AddItemToObject(root, "thread_pools", threadPoolsJSON);
 
-    Tools::WriteToFile(filename, cJSON_Print(root));
+    // Claves del fichero actual que este guardado no genera (p. ej. "cli_params"): se conservan tal cual en vez de perderse
+    if (char *previous = Tools::ReadFile(filename)) {
+        if (cJSON *old = cJSON_Parse(previous)) {
+            for (cJSON *item = old->child; item != nullptr; ) {
+                cJSON *next = item->next;
+                if (item->string != nullptr && !cJSON_HasObjectItem(root, item->string)) {
+                    cJSON_AddItemToObject(root, item->string, cJSON_DetachItemViaPointer(old, item));
+                }
+                item = next;
+            }
+            cJSON_Delete(old);
+        }
+        free(previous);
+    }
+
+    char *printed = cJSON_Print(root);
+    Tools::WriteToFile(filename, printed);
+    free(printed);
+    cJSON_Delete(root);
 }
 
 void ProjectLoader::RemoveProjectScenes()

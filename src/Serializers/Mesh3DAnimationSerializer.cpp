@@ -33,6 +33,7 @@ cJSON* Mesh3DAnimationSerializer::JsonByObject(Object3D *o)
     cJSON_AddBoolToObject(root, "boneColliderEnabled", mesh->boneColliderEnabled);
     cJSON_AddNumberToObject(root, "indexCurrentAnimation", mesh->indexCurrentAnimation);
     if (mesh->animLodMode != AnimLODMode::Auto) cJSON_AddNumberToObject(root, "animLodMode", static_cast<int>(mesh->animLodMode));   // opcional: solo si no es el de por defecto
+    if (mesh->getGeometryLODMode() != GeometryLODMode::Auto) cJSON_AddNumberToObject(root, "geoLodMode", static_cast<int>(mesh->getGeometryLODMode()));
 
     cJSON *bonesCollidersJSON = cJSON_CreateArray();
     for (const auto& b : mesh->boneMappingColliders) {
@@ -76,6 +77,8 @@ void Mesh3DAnimationSerializer::ApplyJsonToObject(cJSON *json, Object3D *o)
     // speed
     mesh->setAnimationSpeed((float) cJSON_GetObjectItemCaseSensitive(json, "animationSpeed")->valuedouble);
     mesh->setIndexCurrentAnimation(cJSON_GetObjectItemCaseSensitive(json, "indexCurrentAnimation")->valueint);
+    if (auto *glod = cJSON_GetObjectItemCaseSensitive(json, "geoLodMode"); cJSON_IsNumber(glod))
+        mesh->setGeometryLODMode(glod->valueint == static_cast<int>(GeometryLODMode::Off) ? GeometryLODMode::Off : GeometryLODMode::Auto);
     if (auto *lod = cJSON_GetObjectItemCaseSensitive(json, "animLodMode"); cJSON_IsNumber(lod)) {
         mesh->setAnimLODMode(lod->valueint == static_cast<int>(AnimLODMode::Off) ? AnimLODMode::Off : AnimLODMode::Auto);
     }
