@@ -11,7 +11,11 @@
 #define BRAKEZA3D_GUIADDONRESOURCEHUB_H
 
 
+#include <atomic>
+#include <map>
+#include <mutex>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include "../../Config.h"
@@ -63,11 +67,33 @@ private:
     bool showResourceDetail;
 
 
-    // Variables para descarga
-    std::map<std::string, bool> downloadingFiles;
-    std::map<std::string, bool> downloadSuccess;
-    std::map<std::string, std::string> downloadErrors;
-    bool downloadingAll = false;
+    // Descargas. La clave es "<idRecurso>/<fichero>" (dos recursos pueden tener un fichero con el mismo nombre).
+    // Los hilos de descarga escriben el estado y la GUI lo lee: todo acceso pasa por downloadsMutex.
+    struct DownloadState {
+        enum Status { IDLE, DOWNLOADING, DONE, FAILED } status = IDLE;
+        std::string error;
+    };
+
+    // A dónde van los ficheros de un recurso y cómo se instalan (se calcula en el hilo de la GUI)
+    struct DownloadTarget {
+        std::string folder;         // carpeta de destino, con "/" final
+        std::string resourceType;   // "script" | "shader"
+        std::string subType;        // script_type / shader_type del recurso
+    };
+
+    std::map<std::string, DownloadState> downloads;
+    std::mutex downloadsMutex;
+    std::vector<std::thread> downloadThreads;
+    std::atomic<int> activeDownloads{0};
+    std::atomic<bool> downloadingAll{false};
+
+    static std::string DownloadKey(int resourceId, const std::string& filename);
+    DownloadState getDownload(const std::string& key);
+    void setDownload(const std::string& key, DownloadState::Status status, const std::string& error = "");
+    DownloadTarget currentDownloadTarget() const;
+    void reapFinishedThreads();
+    bool downloadOne(int resourceId, const std::string& filename, const DownloadTarget& target);
+    static void InstallDownloaded(const DownloadTarget& target, const std::string& savedPath);
 
     // Métodos privados
     void renderLoginWindow();
