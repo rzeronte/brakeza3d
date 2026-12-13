@@ -13,6 +13,9 @@ if (CMAKE_CXX_COMPILER_ID STREQUAL "GNU" AND CMAKE_CXX_COMPILER_VERSION VERSION_
     set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -Wno-template-body")
 endif ()
 
+# glm >= 1.0 (Ubuntu 26.04) refuses the gtx extensions (euler_angles...) without this
+add_compile_definitions(GLM_ENABLE_EXPERIMENTAL)
+
 # SDL
 set(SDL2_LIBRARY "SDL2")
 set(SDL2_IMAGE_LIBRARY "SDL2_image")
