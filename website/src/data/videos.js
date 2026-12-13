@@ -4,6 +4,34 @@
 // también src/pages/videos/<slug>.js que use <VideoWatchPage video={...} />.
 export const videos = [
     {
+        id: 'eS_CgKecofA',
+        slug: 'candelabra-gameplay-preview',
+        name: 'Candelabra: Story of a Dead Man, Gameplay Preview',
+        shortName: 'Candelabra — Gameplay Preview',
+        description:
+            'Gameplay preview of Candelabra: Story of a Dead Man, a gritty real-time strategy game set in a ghetto ruled by gangs, ' +
+            'built with the open-source Brakeza3D engine. Gang and police battles, taking over buildings, driving through the city, ' +
+            'the Boss Table and the arena fights, all recorded in-engine.',
+        duration: 'PT2M46S',
+        durationLabel: '2:46',
+        uploadDate: '2026-12-13T07:16:04-08:00',
+        topics: ['Candelabra', 'real-time strategy', 'gameplay', 'Brakeza3D game made with the engine'],
+    },
+    {
+        id: 'LalaVkiNkdw',
+        slug: 'candelabra-in-game-trailer',
+        name: 'Candelabra — In-Game Trailer | Real-time strategy built on a custom 3D engine',
+        shortName: 'Candelabra — In-Game Trailer',
+        description:
+            'In-game trailer of Candelabra, a real-time strategy game set in a gang-ruled city with a day and night cycle, ' +
+            'explorable interiors, quests and a hero who fights alongside your units. Real gameplay captured in-engine, ' +
+            'built with Brakeza3D.',
+        duration: 'PT4M12S',
+        durationLabel: '4:12',
+        uploadDate: '2026-11-23T15:30:56-08:00',
+        topics: ['Candelabra', 'real-time strategy', 'trailer', 'Brakeza3D game made with the engine'],
+    },
+    {
         id: '_719nP1fJsY',
         slug: 'candelabra-preview',
         name: 'CANDELABRA — Preview | A Crime-City RTS made with Brakeza3D',

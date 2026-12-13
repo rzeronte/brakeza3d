@@ -180,6 +180,8 @@ function VideoSection() {
                     </div>
                 </div>
                 <p style={{textAlign: 'center', marginTop: '1rem'}}>
+                    <Link to="/videos/candelabra-gameplay-preview">Candelabra gameplay preview</Link> ·{' '}
+                    <Link to="/videos/candelabra-in-game-trailer">Candelabra in-game trailer</Link> ·{' '}
                     <Link to="/videos/candelabra-preview">Candelabra preview</Link> ·{' '}
                     <Link to="/videos/engine-demo-tour">Full engine demo tour</Link> ·{' '}
                     <Link to="/videos/darkheaz-trailer">Project DarkHeaZ trailer</Link> ·{' '}
