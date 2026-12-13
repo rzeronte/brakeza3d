@@ -7,6 +7,12 @@ endif()
 
 set(CMAKE_CXX_STANDARD 17)
 
+# GCC 14+ checks template bodies when they are parsed: sol2 3.2.3 (sol/sol.hpp) has a dead
+# sol::optional<T&>::emplace that calls a member which does not exist, and it stops compiling
+if (CMAKE_CXX_COMPILER_ID STREQUAL "GNU" AND CMAKE_CXX_COMPILER_VERSION VERSION_GREATER_EQUAL 14)
+    set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -Wno-template-body")
+endif ()
+
 # SDL
 set(SDL2_LIBRARY "SDL2")
 set(SDL2_IMAGE_LIBRARY "SDL2_image")
