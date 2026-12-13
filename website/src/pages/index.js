@@ -69,6 +69,39 @@ function Stats() {
     );
 }
 
+const NewInRelease = [
+    {title: '✨ GPU particles', description: 'Emitters simulated by a compute shader: thousands of particles with no CPU cost.'},
+    {title: '🔌 C++ plugins', description: 'Expose your own C++ classes to Lua from a small DLL, without touching the engine.'},
+    {title: '📉 Level of detail', description: 'Animation and geometry LOD for crowds, plus a per-script tick rate.'},
+    {title: '📦 Build window', description: 'Per-project assets folder and a Build window to package your game from the editor.'},
+];
+
+function WhatsNew() {
+    return (
+        <section className={styles.statsSection} style={{paddingTop: 0}}>
+            <div className="container">
+                <h2 style={{textAlign: 'center', marginBottom: '1.5rem'}}>New in 0.26.12</h2>
+                <div className="row">
+                    {NewInRelease.map((item, idx) => (
+                        <div key={idx} className="col col--3" style={{marginBottom: '1rem'}}>
+                            <div className="card" style={{height: '100%'}}>
+                                <div className="card__body">
+                                    <h4>{item.title}</h4>
+                                    <p>{item.description}</p>
+                                </div>
+                            </div>
+                        </div>
+                    ))}
+                </div>
+                <p style={{textAlign: 'center', marginTop: '1rem'}}>
+                    <Link to="/blog/brakeza3d-0-26-12">Read the release post</Link> ·{' '}
+                    <Link to="https://github.com/rzeronte/brakeza3d/releases/tag/0.26.12">Release notes on GitHub</Link>
+                </p>
+            </div>
+        </section>
+    );
+}
+
 const FeatureList = [
     {
         title: '🎮 Game-Ready',
@@ -84,7 +117,7 @@ const FeatureList = [
     },
     {
         title: '⚡ High Performance',
-        description: 'Optimized rendering pipeline with modern OpenGL. GLSL shaders for custom visual effects.',
+        description: 'Optimized rendering pipeline with modern OpenGL: instancing, GPU particles and level of detail. GLSL shaders for custom visual effects.',
     },
     {
         title: '🔧 Cross-Platform',
@@ -260,6 +293,7 @@ export default function Home() {
             <HomepageHeader />
             <main>
                 <Stats />
+                <WhatsNew />
                 <VideoSection />
                 <ProjectShowcase />
                 <HomepageFeatures />
