@@ -74,6 +74,8 @@ Brakeza3D -p Examples/Network/RollbackProject.json --log-console --set netRole=j
 The new [Multiplayer](/docs/multiplayer/overview) section of the documentation covers the architecture, a quick start,
 the full `Net` API, recipes for each sync model and how to keep a simulation deterministic and debug it.
 
+![The Network window of the editor on a host running the server-authoritative demo with one client](/img/blog/web-and-multiplayer/network-window.png)
+
 ## GPU crowd simulation
 
 Moving hundreds of agents with steering, separation and flow fields is expensive on the CPU. The engine can now do it in
@@ -91,12 +93,18 @@ registers in Lua and, if the plugin exports them, its cost counters per frame. F
 load new plugins without restarting the engine, retry one that failed, decide which ones load at startup and open
 the folder. No more digging in the console log to find out why a plugin did not load.
 
+![The Plugins window with the two example plugins, Counter and Smooth, loaded](/img/blog/web-and-multiplayer/plugins-window.png)
+
 ## A new demo: nuclear explosion
 
 The tutorial project has a new demo in the **Particles and crowds** category: a mushroom cloud made only of particle
 emitters. Each detonation spawns ten emitters (flash, shockwave, debris, base surge, fiery core, stem, fireball, cap and
 rings) that a small Lua director retunes every frame, plus a light that follows the fireball. There are five nuclear
 variants and four ordinary explosions built from the same layers, and the effect can be copied into any project.
+
+![The nuclear explosion demo inside the editor: the fireball rising](/img/blog/web-and-multiplayer/nuke-editor-1.jpg)
+
+![The nuclear explosion demo inside the editor: the mushroom cloud](/img/blog/web-and-multiplayer/nuke-editor-2.jpg)
 
 ## What's next
 
