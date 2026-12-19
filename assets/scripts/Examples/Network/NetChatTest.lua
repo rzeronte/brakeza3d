@@ -8,8 +8,8 @@
  License: GNU General Public License v3.0 (see LICENSE)
 --]]
 -- NetChatTest.lua (NetTestProject): the smallest network session. Two instances on one machine:
---   Brakeza3D -p NetTestProject.json --log-console --set netRole=host
---   Brakeza3D -p NetTestProject.json --log-console --set netRole=join
+--   Brakeza3D -p Examples/Network/NetTestProject.json --log-console --set netRole=host
+--   Brakeza3D -p Examples/Network/NetTestProject.json --log-console --set netRole=join
 -- Each one waits for the other, measures the ping, sends one chat message and, after netSeconds,
 -- prints "[NetTest] RESULT ..." and quits. Add --net-lag 150 --net-loss 5 to test a bad network.
 -- Fixed step is on: onNetTick runs at 30 Hz whatever the frame rate.

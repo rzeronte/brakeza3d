@@ -65,7 +65,7 @@ Things to remember:
   slowest connection;
 - record the game with `Net.record()` and play it back with `Net.playReplay`: a replay is just the list of orders.
 
-Full example: `LockstepCubesProject.json` (200 units, a desync cheat with `--set desyncAt=100`, replays).
+Full example: `Examples/Network/LockstepCubesProject.json` (200 units, a desync cheat with `--set desyncAt=100`, replays).
 
 ## Shooter or driving game with a server-authoritative model
 ---
@@ -136,7 +136,7 @@ Things to remember:
   animation, scale and visibility. A small owned entity with only the movement state (position, speed, dash timer) is
   enough to reconcile against.
 
-Full example: `ServerAuthProject.json` (80 wandering cubes, relevance radius, error measurement, server events). With
+Full example: `Examples/Network/ServerAuthProject.json` (80 wandering cubes, relevance radius, error measurement, server events). With
 `--set netWanderers=500 --set netRelevance=0` it is a load test: 500 moving entities, about 2.8 KB per snapshot in
 three parts, 350 kbps per client.
 
@@ -283,7 +283,7 @@ Things to remember:
 - the simulation must be [deterministic](./5-determinism-and-debugging.md#determinism-rules), exactly as in lockstep;
 - the cost of a rollback is `depth × cost of one tick`: keep the simulation light.
 
-Full example: `RollbackProject.json` (two balls that push each other; `--set netBot=true` for bots).
+Full example: `Examples/Network/RollbackProject.json` (two balls that push each other; `--set netBot=true` for bots).
 
 ## Switching role from a menu (no restart)
 

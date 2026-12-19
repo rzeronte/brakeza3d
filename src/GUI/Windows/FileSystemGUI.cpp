@@ -210,7 +210,7 @@ void FileSystemGUI::DrawProjectsTable(GUIType::BrowserCache &browser)
             "Delete project",
             [&browser, fullPath]() {
                 ProjectLoader::RemoveProject(fullPath);
-                browser.folderFiles = Tools::getFolderFiles(browser.currentFolder, Config::get()->SHADERS_EXT);
+                browser.folderFiles = Tools::getFolderFiles(browser.currentFolder, Config::get()->PROJECTS_EXT);
             },
             "Delete Project",
             "This will permanently delete the project file. Are you sure?"
@@ -232,10 +232,8 @@ void FileSystemGUI::DrawProjectFiles(GUIType::BrowserCache &browser)
 
     DrawProjectCreatorDialog(browser, Config::get()->MODAL_CREATE_PROJECT_TITLE_ID);
 
-    ImGui::Image(Icon(IconGUI::FOLDER_CURRENT), GUIType::Sizes::ICONS_OBJECTS_ALLOWED);
-    ImGui::SameLine();
-    ImGui::Text("%s", Tools::removeSubstring(browser.currentFolder, Config::get()->ASSETS_FOLDER).c_str());
-
+    // Subcarpetas navegables, como en escenas y scripts (p. ej. Examples/Network con los proyectos de red)
+    DrawBrowserFolders(Config::get()->PROJECTS_FOLDER, browser);
     ImGui::Separator();
     DrawProjectsTable(browser);
     ImGui::Separator();

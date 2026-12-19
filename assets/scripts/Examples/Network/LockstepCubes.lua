@@ -8,9 +8,9 @@
  License: GNU General Public License v3.0 (see LICENSE)
 --]]
 -- LockstepCubes.lua (LockstepCubesProject): deterministic lockstep with many units moved by orders.
---   Brakeza3D -p LockstepCubesProject.json --log-console --set netRole=host
---   Brakeza3D -p LockstepCubesProject.json --log-console --set netRole=join
---   Brakeza3D -p LockstepCubesProject.json --log-console --set netRole=replay     (plays logs/net/lockstep_cubes.bzr)
+--   Brakeza3D -p Examples/Network/LockstepCubesProject.json --log-console --set netRole=host
+--   Brakeza3D -p Examples/Network/LockstepCubesProject.json --log-console --set netRole=join
+--   Brakeza3D -p Examples/Network/LockstepCubesProject.json --log-console --set netRole=replay     (plays logs/net/lockstep_cubes.bzr)
 -- Each peer runs a bot that gives "move" orders to its own cubes (host: even ones, client: odd ones) and now and
 -- then a "shuffle" order that the simulation resolves with the session RNG (Net.random). The simulation only reads
 -- the orders that arrive in onNetTick and keeps its state in whole millimetres: same orders, same result everywhere.

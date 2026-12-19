@@ -118,12 +118,12 @@ The engine ships one demo project per model, all with a bot so they run on their
 
 | Project | Script | Model |
 |---------|--------|-------|
-| `NetTestProject.json` | `assets/scripts/Examples/Network/NetChatTest.lua` | Session only: host, join, ping, chat |
-| `LockstepCubesProject.json` | `assets/scripts/Examples/Network/LockstepCubes.lua` | Lockstep with 200 units, desync test and replays |
-| `ServerAuthProject.json` | `assets/scripts/Examples/Network/ServerAuthDemo.lua` | Server-authoritative with prediction, interpolation and relevance |
-| `RollbackProject.json` | `assets/scripts/Examples/Network/RollbackDuel.lua` | Rollback duel between two balls |
+| `Examples/Network/NetTestProject.json` | `assets/scripts/Examples/Network/NetChatTest.lua` | Session only: host, join, ping, chat |
+| `Examples/Network/LockstepCubesProject.json` | `assets/scripts/Examples/Network/LockstepCubes.lua` | Lockstep with 200 units, desync test and replays |
+| `Examples/Network/ServerAuthProject.json` | `assets/scripts/Examples/Network/ServerAuthDemo.lua` | Server-authoritative with prediction, interpolation and relevance |
+| `Examples/Network/RollbackProject.json` | `assets/scripts/Examples/Network/RollbackDuel.lua` | Rollback duel between two balls |
 
 ```bash
-Brakeza3D -p RollbackProject.json --log-console --set netRole=host --set netBot=true
-Brakeza3D -p RollbackProject.json --log-console --set netRole=join --set netBot=true --net-lag 150 --net-loss 5
+Brakeza3D -p Examples/Network/RollbackProject.json --log-console --set netRole=host --set netBot=true
+Brakeza3D -p Examples/Network/RollbackProject.json --log-console --set netRole=join --set netBot=true --net-lag 150 --net-loss 5
 ```

@@ -8,8 +8,8 @@
  License: GNU General Public License v3.0 (see LICENSE)
 --]]
 -- ServerAuthDemo.lua (ServerAuthProject): authoritative server, one controllable object per player.
---   Brakeza3D -p ServerAuthProject.json --log-console --set netRole=host
---   Brakeza3D -p ServerAuthProject.json --log-console --set netRole=join
+--   Brakeza3D -p Examples/Network/ServerAuthProject.json --log-console --set netRole=host
+--   Brakeza3D -p Examples/Network/ServerAuthProject.json --log-console --set netRole=join
 -- The server (host) simulates everything: every player's ball and a crowd of wandering cubes. Clients send their
 -- input (WASD or, with --set netBot=true, a bot that walks in circles), predict their own ball and correct it when a
 -- snapshot says otherwise (onReconcile). The other entities are drawn interpolated about 100 ms in the past, and

@@ -8,8 +8,8 @@
  License: GNU General Public License v3.0 (see LICENSE)
 --]]
 -- RollbackDuel.lua (RollbackProject): rollback netcode with two balls that push each other in a small arena.
---   Brakeza3D -p RollbackProject.json --log-console --set netRole=host
---   Brakeza3D -p RollbackProject.json --log-console --set netRole=join
+--   Brakeza3D -p Examples/Network/RollbackProject.json --log-console --set netRole=host
+--   Brakeza3D -p Examples/Network/RollbackProject.json --log-console --set netRole=join
 -- Nobody waits for the other player: the remote input is predicted (its last known one repeated) and, when the real
 -- one arrives and differs, the engine loads the saved state of that tick (onNetLoad) and simulates again up to now.
 -- The input is a state ("which direction is held"), sent every tick: that is what makes repeating it a good guess.

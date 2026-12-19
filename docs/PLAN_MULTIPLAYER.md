@@ -130,7 +130,7 @@ third_party/enet, third_party/flatbuffers
   `Net.stats()`, `Net.tick()`, `Net.chat(text)`, `Net.random(...)`, `Net.register/object/idOf`.
 - Panel ImGui "Network" (estado, peers, ping, pérdida, kB/s por canal, tick, controles del
   NetConditioner). CLI `--net-lag`, `--net-loss`, `--net-jitter`.
-- Proyecto de prueba `assets/projects/NetTestProject.json` (host/join por `--set`).
+- Proyecto de prueba `assets/projects/Examples/Network/NetTestProject.json` (host/join por `--set`).
 
 ### Fase 2 — replicación genérica
 - Colas de comandos por tick (`NetCommandSet`), con redundancia de los últimos N comandos en el canal 1.
@@ -277,8 +277,8 @@ third_party/enet, third_party/flatbuffers
 ## Cómo probar
 
 ```
-Brakeza3D -p NetTestProject.json --log-console --set netRole=host --set netSeconds=16
-Brakeza3D -p NetTestProject.json --log-console --set netRole=join --set netSeconds=10 --net-lag 150 --net-loss 5
+Brakeza3D -p Examples/Network/NetTestProject.json --log-console --set netRole=host --set netSeconds=16
+Brakeza3D -p Examples/Network/NetTestProject.json --log-console --set netRole=join --set netSeconds=10 --net-lag 150 --net-loss 5
 ```
 
 Cada instancia termina con una línea `[NetTest] RESULT PASS|FAIL ...` (ping, chat recibido, ticks,
@@ -287,24 +287,24 @@ paquetes descartados/reenviados por el acondicionador).
 Lockstep con 200 cubos (bots en los dos lados), replay y desync forzado:
 
 ```
-Brakeza3D -p LockstepCubesProject.json --log-console --set netRole=host --set netSeconds=200 [--set inputDelay=8]
-Brakeza3D -p LockstepCubesProject.json --log-console --set netRole=join --set netSeconds=185 [--net-lag 150 --net-loss 5]
-Brakeza3D -p LockstepCubesProject.json --log-console --set netRole=replay --set replaySpeed=8
-Brakeza3D -p LockstepCubesProject.json --log-console --set netRole=join --set desyncAt=100     (el cliente hace trampa)
+Brakeza3D -p Examples/Network/LockstepCubesProject.json --log-console --set netRole=host --set netSeconds=200 [--set inputDelay=8]
+Brakeza3D -p Examples/Network/LockstepCubesProject.json --log-console --set netRole=join --set netSeconds=185 [--net-lag 150 --net-loss 5]
+Brakeza3D -p Examples/Network/LockstepCubesProject.json --log-console --set netRole=replay --set replaySpeed=8
+Brakeza3D -p Examples/Network/LockstepCubesProject.json --log-console --set netRole=join --set desyncAt=100     (el cliente hace trampa)
 ```
 
 Servidor autoritativo (bot en las dos instancias; sin `netBot`, WASD):
 
 ```
-Brakeza3D -p ServerAuthProject.json --log-console --set netRole=host --set netBot=true --set netSeconds=70
-Brakeza3D -p ServerAuthProject.json --log-console --set netRole=join --set netBot=true --set netSeconds=60 [--net-lag 150 --net-loss 5]
+Brakeza3D -p Examples/Network/ServerAuthProject.json --log-console --set netRole=host --set netBot=true --set netSeconds=70
+Brakeza3D -p Examples/Network/ServerAuthProject.json --log-console --set netRole=join --set netBot=true --set netSeconds=60 [--net-lag 150 --net-loss 5]
 ```
 
 Rollback (dos bolas que se empujan; bot en las dos instancias, sin `netBot` WASD):
 
 ```
-Brakeza3D -p RollbackProject.json --log-console --set netRole=host --set netBot=true --set netSeconds=50
-Brakeza3D -p RollbackProject.json --log-console --set netRole=join --set netBot=true --set netSeconds=42 [--net-lag 150 --net-loss 5]
+Brakeza3D -p Examples/Network/RollbackProject.json --log-console --set netRole=host --set netBot=true --set netSeconds=50
+Brakeza3D -p Examples/Network/RollbackProject.json --log-console --set netRole=join --set netBot=true --set netSeconds=42 [--net-lag 150 --net-loss 5]
 ```
 
 El input delay lo decide el host. El host graba `logs/net/lockstep_cubes.bzr` al terminar; el replay acaba con `checked=N mismatches=0`
