@@ -1,22 +1,33 @@
 .mainContent {
-    padding: 3rem 0;
+    padding: 1.5rem 0 3rem;
+}
+
+.limited {
+    max-width: 820px;
+    margin-bottom: 1.2rem;
+    padding: 0.7rem 1rem;
+    border-left: 4px solid var(--ifm-color-warning);
+    background: var(--ifm-color-warning-contrast-background);
+    color: var(--ifm-color-warning-contrast-foreground);
+    border-radius: 4px;
 }
 
 .description {
-    font-size: 1.2rem;
+    font-size: 1.1rem;
     color: var(--ifm-font-color-secondary);
     max-width: 820px;
-    margin-bottom: 2rem;
+    margin-bottom: 1rem;
 }
 
+/* As big as it fits: the widest 16:9 box that fits in the window under the navigation bar */
 .player {
     position: relative;
-    width: 100%;
+    width: min(100vw, calc((100vh - var(--ifm-navbar-height)) * 16 / 9));
+    margin: 0 auto;
     aspect-ratio: 16 / 9;
     background: #0b0d12;
-    border: 1px solid var(--ifm-color-emphasis-300);
-    border-radius: 6px;
     overflow: hidden;
+    scroll-margin-top: var(--ifm-navbar-height);
 }
 
 .frame {
