@@ -607,6 +607,8 @@ if(EMSCRIPTEN)
             -sMIN_WEBGL_VERSION=2 -sMAX_WEBGL_VERSION=2 -sFULL_ES3=1
             -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=512MB -sSTACK_SIZE=8MB
             -sEXIT_RUNTIME=0 -sASSERTIONS=1 -sFORCE_FILESYSTEM=1 -Wl,--error-limit=0
+            # Los vídeos no se reproducen en la web (VideoPlayer sin FFmpeg) y solo inflarían el .data
+            "--exclude-file=*.mp4" "--exclude-file=*.blend" "--exclude-file=*.blend1"
             "--preload-file=${CMAKE_SOURCE_DIR}/assets@/assets"
             "--preload-file=${CMAKE_SOURCE_DIR}/GLSL@/GLSL"
             "--preload-file=${CMAKE_SOURCE_DIR}/config@/config")
