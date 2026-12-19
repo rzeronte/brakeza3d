@@ -29,7 +29,7 @@ class Image {
     bool mipmaps = false;               // mipmaps + filtro trilineal (solo texturas de modelos 3D que lo piden)
     FilePath::ImageFile fileName;
     // Pixeles en RAM. En las texturas de material (getOrLoadMaterial) se liberan tras subirlas a GL: nadie las lee en CPU y
-    // eran ~1 GB en el RTS. Si algo los pide despues (pixels()/getSurface()), se vuelven a cargar del fichero (ensureCPUPixels).
+    // podían ser ~1 GB en un proyecto grande. Si algo los pide despues (pixels()/getSurface()), se vuelven a cargar del fichero (ensureCPUPixels).
     mutable SDL_Surface *surface = nullptr;
     SDL_Texture *texture = nullptr;
     int cpuW = 0, cpuH = 0;                 // tamano conservado cuando se liberan los pixeles

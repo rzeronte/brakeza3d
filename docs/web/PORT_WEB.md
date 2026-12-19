@@ -1,6 +1,6 @@
 # Brakeza3D en la web (Emscripten + WebAssembly)
 
-Objetivo: compilar el **core del motor** (sin el RTS) a WebAssembly y que una escena de ejemplo (`TutorialsProject`) arranque en el navegador con WebGL2.
+Objetivo: compilar el **core del motor** a WebAssembly y que una escena de ejemplo (`TutorialsProject`) arranque en el navegador con WebGL2.
 
 
 ## Resumen
@@ -11,7 +11,7 @@ Objetivo: compilar el **core del motor** (sin el RTS) a WebAssembly y que una es
 | SDL2, SDL2_image, SDL2_ttf | Sí | Ports de Emscripten: `-sUSE_SDL=2 -sUSE_SDL_IMAGE=2 -sSDL2_IMAGE_FORMATS=[png,jpg,tga] -sUSE_SDL_TTF=2` |
 | OpenGL 4.3 core → WebGL2 | Casi todo | `-sMAX_WEBGL_VERSION=2 -sMIN_WEBGL_VERSION=2 -sFULL_ES3`. Contexto ES 3.0 en `ComponentWindow` (sin `glewInit`, Emscripten trae un `GL/glew.h` de compatibilidad). Detalle abajo |
 | GLSL `#version 330 core` (94 shaders) | Sí, con cabecera nueva | **Hecho**: `GLSLPlatform::Adapt` cambia a `#version 300 es` + precisiones antes de cada `glShaderSource` (escritorio sin cambios). Quedan los shaders que usan cosas que ES no tiene |
-| Compute shaders (`ParticleGPU.cs`, `UnitSim_*.cs`) | **No** | WebGL2 no tiene compute ni SSBO. Partículas: camino CPU o transform feedback. `UnitSimGPU` es del RTS: fuera |
+| Compute shaders (`ParticleGPU.cs`, `UnitSim_*.cs`) | **No** | WebGL2 no tiene compute ni SSBO. Partículas: camino CPU o transform feedback. `UnitSimGPU`: fuera en la web |
 | `samplerBuffer` / `glTexBuffer` (instancing en `Color.vs`, `GBuffer.vs`, `ShadowPass.vs`) | **No** | Sustituir el TBO por una textura RGBA32F 2D y `texelFetch(sampler2D, ivec2)` |
 | `GL_CLAMP_TO_BORDER` (sombras) | **No** | `CLAMP_TO_EDGE` + comprobar en el shader si la UV sale de [0,1] |
 | `glMapBuffer`, `glBufferStorage`, `glGetBufferSubData` | No | `glBufferSubData` / lectura síncrona; solo los usa `UnitSimGPU` y una captura de `ComponentWindow` |

@@ -268,7 +268,7 @@ void ComponentWindow::InitWindow()
 }
 
 // Regulador del V-Sync. En ventana (composición del escritorio) el modo adaptativo no se respeta: un frame que no llega al refresco
-// espera igualmente al siguiente y los FPS caen a Hz/2, Hz/3... (500 unidades en el RTS: 41 ms con vsync, 23,5 ms sin él). Mide el
+// espera igualmente al siguiente y los FPS caen a Hz/2, Hz/3... (escena de 500 unidades: 41 ms con vsync, 23,5 ms sin él). Mide el
 // trabajo del frame sin la espera del swap y, si de media no llega al periodo del monitor, suspende el vsync; lo repone cuando sobra
 // margen (80 % del periodo). Al menos 1 s entre cambios para que no oscile. Solo actúa con V_SYNC activado.
 namespace {

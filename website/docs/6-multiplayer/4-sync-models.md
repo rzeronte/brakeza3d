@@ -152,7 +152,7 @@ A game that already runs on one machine can be watched from another without rewr
    `onlyWithCliParam`). For each entity that enters, create an object with the announced model and `Net.bind` it.
 3. Global values (resources, time of day) go in one more entity without position, which is always relevant.
 
-This is how the Candelabra sandbox spectator works (`NetBridge.lua` on the host, `NetView.lua` on the client): about
+Measured on a real game with this setup: about
 400 units, cars and pedestrians in a 200 vs 200 battle stay under 200 kbps per client with a camera-sized relevance,
 10 snapshots per second, 16-bit positions and heading-only rotation for people.
 
@@ -175,11 +175,10 @@ did and the host repeats it with its own code.
    reach the client at render time, so an `ack` round trip includes the `interpolation` delay: subtract it to get
    the time the host took to apply the order.
 
-Candelabra does this in `NetOrders.lua` (one `order` command with an action), `RTSOrders.lua` (`applyNetOrder`) and
-`BuildingRegistry.lua` (`applyNetAction`). `NetOrderBot.lua` sends one order of each kind from a client
-(`--set netOrderBot=true`); with host and client on the same machine the host applies them about 80 ms after the click.
+A practical layout is one `order` command with an action field, applied on the host by the same functions the local
+player uses. With host and client on the same machine, the host applies an order about 80 ms after the click.
 
-Things only the host may do (Candelabra's sandbox tools: spawning, loading scenarios, time of day, weather, pause)
+Things only the host may do (for example debug tools: spawning, loading scenarios, time of day, weather, pause)
 stay out of the command catalog: the client shows those panels disabled, and the host answers any such request from a
 client with a refusal. Their results reach the client like everything else: new units as entities, time, rain and
 pause as fields of the global entity, and building production queues as a small reliable event with the queued
@@ -195,8 +194,8 @@ screen: the client is looking somewhere else. The client replays each event with
 (same names as on the host), and does its own on-screen check. Send weapons and trail styles as indexes into lists
 that are sorted the same on both sides, not as strings.
 
-Candelabra does this in `NetFX.lua`: `shot`, `lob`, `lobhit`, `fx`, `death`, `sfx` and `bark`. Every 5 s the host also
-sends how many of each it has sent, so a client can count what it lost: in a 100 vs 100 battle on one machine the
+Typical events are shots, impacts, explosions, deaths and sounds. Every few seconds the host can also
+send how many of each it has sent, so a client can count what it lost: in a 100 vs 100 battle on one machine the
 client received 10,048 of 10,049.
 
 ## Fog of war per player (versus)
@@ -225,7 +224,7 @@ end
 Half a second is enough: a unit that walks out of sight stays on the client a moment longer, and the client hides it
 under its own fog in the meantime. The client still draws its fog locally from its own units.
 
-In Candelabra (`Systems/NetVersus.lua`) the second player leads the rival faction: the host keeps simulating everything,
+In a two-player versus the second player can lead the rival faction: the host keeps simulating everything,
 the client sees the two factions swapped (its own units count as "player" for its interface, selection and fog), and
 the host turns the client's orders into orders for that faction. A test bot on the client counts every enemy unit it
 receives outside its own vision; a correct run has none.
