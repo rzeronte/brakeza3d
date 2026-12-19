@@ -11,7 +11,7 @@
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux-lightgrey.svg)](https://brakeza.com/downloads)
 [![C++](https://img.shields.io/badge/C++-17-00599C.svg?logo=c%2B%2B)](https://isocpp.org/)
 
-[Website](https://brakeza.com) · [Documentation](https://brakeza.com/docs/getting-started/intro) · [Downloads](https://brakeza.com/downloads) · [Gallery](https://brakeza.com/gallery) · [Blog](https://brakeza.com/blog)
+[Website](https://brakeza.com) · [Online demo](https://brakeza.com/demo-online) · [Documentation](https://brakeza.com/docs/getting-started/intro) · [Downloads](https://brakeza.com/downloads) · [Gallery](https://brakeza.com/gallery) · [Blog](https://brakeza.com/blog)
 
 <img src="website/static/img/gallery/01.png" alt="Brakeza3D editor with a 3D scene, node-based shaders and dockable panels">
 
@@ -27,6 +27,8 @@ It is made for indie developers and small teams who want to prototype and ship s
 - **Visual and code shaders:** a node editor alongside plain GLSL.
 - **Lua scripting:** change game logic without recompiling the engine.
 - **Integrated editor:** drag and drop, with real-time preview.
+- **Multiplayer:** an engine networking layer (ENet + FlatBuffers) with lockstep, server-authoritative and rollback sync models, driven from Lua.
+- **Runs in the browser:** the engine and editor also compile to WebAssembly (WebGL 2). Try the [online demo](https://brakeza.com/demo-online).
 - **Performance:** deferred rendering, instanced draw calls and shared GPU geometry.
 - **AI-friendly:** text-based projects, a documented Lua API and command-line test scenarios (see [below](#ai-friendly-by-design)).
 
@@ -106,6 +108,13 @@ Dependencies and platform-specific guides: [full documentation](https://brakeza.
 - Sound through miniaudio, including 3D positional audio
 - Assimp for 3D model loading
 
+**Networking and multiplayer**
+- Networking layer built on ENet (reliable and unreliable UDP) and FlatBuffers (compact messages), with a `Net` API in Lua
+- Three sync models: deterministic lockstep, server-authoritative (prediction, interpolation, per-client relevance) and rollback
+- Fixed network tick, network ids for entities, authority and commands
+- Testing tools: simulated lag, jitter and packet loss, desync detection, replays and a Network window in the editor
+- Example projects in `assets/projects/Examples/Network`
+
 **Scripting and input**
 - LuaJIT scripting (Lua 5.2 compatible) with full engine API access
 - Gamepad support (Xbox and PlayStation controllers)
@@ -123,6 +132,9 @@ Dependencies and platform-specific guides: [full documentation](https://brakeza.
 | [LuaJIT](https://luajit.org) | Scripting |
 | [ImGui](https://github.com/ocornut/imgui) | Editor interface |
 | [GLM](https://github.com/g-truc/glm) | Mathematics library |
+| [ENet](http://enet.bespin.org) | Networking (UDP transport) |
+| [FlatBuffers](https://flatbuffers.dev) | Network message serialization |
+| [Emscripten](https://emscripten.org) | WebAssembly build for the browser |
 
 ## Gallery
 
@@ -148,6 +160,8 @@ Dependencies and platform-specific guides: [full documentation](https://brakeza.
 - [Engine concepts](https://brakeza.com/docs/engine-concepts/script-controls): core systems
 - [Scripting API](https://brakeza.com/docs/scripting-api/index): complete Lua API reference
 - [Advanced topics](https://brakeza.com/docs/advanced/core-shaders): engine internals
+- [Multiplayer](https://brakeza.com/docs/multiplayer/overview): networking layer, sync models and the `Net` API
+- [Web build](https://brakeza.com/docs/advanced/web-build): compiling the engine to WebAssembly
 
 ## Project status
 
