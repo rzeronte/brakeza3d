@@ -4,10 +4,90 @@
         <title>Brakeza3D Game Engine Blog</title>
         <link>https://brakeza.com/blog</link>
         <description>Brakeza3D Game Engine Blog</description>
-        <lastBuildDate>Sun, 13 Dec 2026 00:00:00 GMT</lastBuildDate>
+        <lastBuildDate>Sat, 19 Dec 2026 00:00:00 GMT</lastBuildDate>
         <docs>https://validator.w3.org/feed/docs/rss2.html</docs>
         <generator>https://github.com/jpmonette/feed</generator>
         <language>en</language>
+        <item>
+            <title><![CDATA[Brakeza3D in the Browser (WebAssembly) and a New Multiplayer Layer]]></title>
+            <link>https://brakeza.com/blog/brakeza3d-in-the-browser-and-multiplayer</link>
+            <guid>https://brakeza.com/blog/brakeza3d-in-the-browser-and-multiplayer</guid>
+            <pubDate>Sat, 19 Dec 2026 00:00:00 GMT</pubDate>
+            <description><![CDATA[Brakeza3D now compiles to WebAssembly and runs in the browser with WebGL 2, with an online demo on the website. Also new: an engine networking layer with lockstep, server-authoritative and rollback models, GPU crowd simulation, a Plugins window for C++ plugins and a nuclear explosion particle demo.]]></description>
+            <content:encoded><![CDATA[<p>Two big things have landed in the engine since 0.26.12: <strong>Brakeza3D now runs in the browser</strong>, compiled to
+WebAssembly, and it has a <strong>networking layer</strong> for multiplayer games. You can try the first one right now, without
+installing anything, from the new <a class="" href="https://brakeza.com/demo-online">Online demo</a> page.</p>
+<h2 class="anchor anchorTargetStickyNavbar_gL_n" id="the-engine-in-your-browser">The engine in your browser<a href="https://brakeza.com/blog/brakeza3d-in-the-browser-and-multiplayer#the-engine-in-your-browser" class="hash-link" aria-label="Direct link to The engine in your browser" title="Direct link to The engine in your browser" translate="no">​</a></h2>
+<p>The engine core, the editor included, compiles with <strong>Emscripten</strong> to WebAssembly and draws with <strong>WebGL 2</strong>. It is
+the same code as the desktop build: the browser-only parts live behind <code>#ifdef __EMSCRIPTEN__</code> and in their own files,
+so the desktop engine does not change or get slower because of them.</p>
+<p>The <a class="" href="https://brakeza.com/demo-online">Online demo</a> page has two buttons:</p>
+<ul>
+<li class=""><strong>Open the engine</strong> starts the editor with an empty scene, so you can play with it as you would on desktop.</li>
+<li class=""><strong>Open the tutorial demos</strong> loads the tutorial project, with the demo browser at the bottom to jump between the
+example scenes (shaders, lights, physics, particles, UI...).</li>
+</ul>
+<p>The engine fills the whole browser window and follows its size, and there is a fullscreen button in the top right corner.</p>
+<p>It is a <strong>limited version</strong> of the engine, and I want to be clear about it:</p>
+<ul>
+<li class="">WebGL 2 has <strong>no compute shaders</strong>, so GPU particles run on the CPU and GPU-only features are off.</li>
+<li class="">There are <strong>no threads</strong>: loading and everything else run on a single thread, so some scenes take longer to load.</li>
+<li class="">There is <strong>no video playback</strong> yet.</li>
+</ul>
+<p>For the full engine, the desktop builds on the <a class="" href="https://brakeza.com/downloads">Downloads</a> page are still the way to go. If you want to
+build the web version yourself, everything is in the new <a class="" href="https://brakeza.com/docs/advanced/web-build">Web build (WebAssembly)</a> guide:
+dependencies, build commands, running it locally, publishing it and troubleshooting.</p>
+<p>Getting there also uncovered an old bug: <code>Vertex3D::toFloat</code> wrote four floats into three-float arrays (camera menu,
+gravity and several inspectors). On desktop it went unnoticed; in the browser it crashed the Camera menu. It is fixed
+for both.</p>
+<h2 class="anchor anchorTargetStickyNavbar_gL_n" id="multiplayer-an-engine-networking-layer">Multiplayer: an engine networking layer<a href="https://brakeza.com/blog/brakeza3d-in-the-browser-and-multiplayer#multiplayer-an-engine-networking-layer" class="hash-link" aria-label="Direct link to Multiplayer: an engine networking layer" title="Direct link to Multiplayer: an engine networking layer" translate="no">​</a></h2>
+<p>The engine now has its own <strong>networking layer</strong>, built on <strong>ENet</strong> (reliable and unreliable UDP) and <strong>FlatBuffers</strong>
+(compact messages), and driven from Lua through the <code>Net</code> API. The idea is that any kind of game made with Brakeza3D (a
+shooter, a strategy game, a card game, a fighting game) can be multiplayer, choosing the <strong>sync model</strong> that fits it:</p>
+<ul>
+<li class=""><strong>Lockstep:</strong> every machine runs the same deterministic simulation and only orders travel. Good for many units and
+few inputs: strategy, tactics, turn-based games.</li>
+<li class=""><strong>Server-authoritative:</strong> the host simulates and sends snapshots, clients predict and interpolate, and each client
+only receives what is relevant to it.</li>
+<li class=""><strong>Rollback:</strong> both sides predict the other player's input and rewind when they were wrong. Good for fast duels such
+as fighting games.</li>
+</ul>
+<p>There are also tools to test the hard parts on one machine: simulated lag and packet loss (<code>--net-lag</code>, <code>--net-loss</code>),
+desync detection, replays and a Network window in the editor.</p>
+<p>Four example projects show each model, now tidied up in <code>assets/projects/Examples/Network/</code> next to their scripts
+(the editor's project browser can open subfolders now):</p>
+<table><thead><tr><th>Project</th><th>What it shows</th></tr></thead><tbody><tr><td><code>NetTestProject.json</code></td><td>The smallest session: host, join, ping and chat</td></tr><tr><td><code>LockstepCubesProject.json</code></td><td>Lockstep with 200 units, a desync test and replays</td></tr><tr><td><code>ServerAuthProject.json</code></td><td>Server authority with prediction, interpolation and relevance</td></tr><tr><td><code>RollbackProject.json</code></td><td>A rollback duel between two balls</td></tr></tbody></table>
+<div class="language-text codeBlockContainer_iEXu theme-code-block" style="--prism-color:#393A34;--prism-background-color:#f6f8fa"><div class="codeBlockContent_S7bg"><pre tabindex="0" class="prism-code language-text codeBlock_Y7Oi thin-scrollbar" style="color:#393A34;background-color:#f6f8fa"><code class="codeBlockLines_Gd9d"><span class="token-line" style="color:#393A34"><span class="token plain">Brakeza3D -p Examples/Network/RollbackProject.json --log-console --set netRole=host</span><br></span><span class="token-line" style="color:#393A34"><span class="token plain">Brakeza3D -p Examples/Network/RollbackProject.json --log-console --set netRole=join --net-lag 150 --net-loss 5</span><br></span></code></pre></div></div>
+<p>The new <a class="" href="https://brakeza.com/docs/multiplayer/overview">Multiplayer</a> section of the documentation covers the architecture, a quick start,
+the full <code>Net</code> API, recipes for each sync model and how to keep a simulation deterministic and debug it.</p>
+<p><img decoding="async" loading="lazy" alt="The Network window of the editor on a host running the server-authoritative demo with one client" src="https://brakeza.com/assets/images/network-window-2565e697a64c28570fe80def6bc56af6.png" width="433" height="966" class="img_WbrY"></p>
+<h2 class="anchor anchorTargetStickyNavbar_gL_n" id="gpu-crowd-simulation">GPU crowd simulation<a href="https://brakeza.com/blog/brakeza3d-in-the-browser-and-multiplayer#gpu-crowd-simulation" class="hash-link" aria-label="Direct link to GPU crowd simulation" title="Direct link to GPU crowd simulation" translate="no">​</a></h2>
+<p>Moving hundreds of agents with steering, separation and flow fields is expensive on the CPU. The engine can now do it in
+<strong>compute shaders</strong>: a neighbour grid, flow fields computed on the GPU, steering, collision with the walkable grid and
+animation selection by speed. The GPU only writes positions, velocities and animation; orders, combat and game logic
+stay in Lua. It is off by default and can be turned on with <code>--set unitSimGPU=true</code> or <code>UnitSim.setEnabled(true)</code> from
+Lua. It is desktop only, since the browser has no compute shaders.</p>
+<h2 class="anchor anchorTargetStickyNavbar_gL_n" id="a-plugins-window-for-c-plugins">A Plugins window for C++ plugins<a href="https://brakeza.com/blog/brakeza3d-in-the-browser-and-multiplayer#a-plugins-window-for-c-plugins" class="hash-link" aria-label="Direct link to A Plugins window for C++ plugins" title="Direct link to A Plugins window for C++ plugins" translate="no">​</a></h2>
+<p><a class="" href="https://brakeza.com/docs/advanced/cpp-plugins">C++ plugins</a>, introduced in 0.26.12, now have their own <strong>Plugins</strong> window in the editor.
+It lists every DLL in <code>plugins/bin</code> with its status (loaded, failed, disabled or new on disk) and, for each one, its
+details: name, version and author, plugin API version, load time, file, module, exports and dependencies, the globals it
+registers in Lua and, if the plugin exports them, its cost counters per frame. From there you can rescan the folder,
+load new plugins without restarting the engine, retry one that failed, decide which ones load at startup and open
+the folder. No more digging in the console log to find out why a plugin did not load.</p>
+<p><img decoding="async" loading="lazy" alt="The Plugins window with the two example plugins, Counter and Smooth, loaded" src="https://brakeza.com/assets/images/plugins-window-11cac74edf28dbdb2548b3c5f952f23d.png" width="673" height="401" class="img_WbrY"></p>
+<h2 class="anchor anchorTargetStickyNavbar_gL_n" id="a-new-demo-nuclear-explosion">A new demo: nuclear explosion<a href="https://brakeza.com/blog/brakeza3d-in-the-browser-and-multiplayer#a-new-demo-nuclear-explosion" class="hash-link" aria-label="Direct link to A new demo: nuclear explosion" title="Direct link to A new demo: nuclear explosion" translate="no">​</a></h2>
+<p>The tutorial project has a new demo in the <strong>Particles and crowds</strong> category: a mushroom cloud made only of particle
+emitters. Each detonation spawns ten emitters (flash, shockwave, debris, base surge, fiery core, stem, fireball, cap and
+rings) that a small Lua director retunes every frame, plus a light that follows the fireball. There are five nuclear
+variants and four ordinary explosions built from the same layers, and the effect can be copied into any project.</p>
+<p><img decoding="async" loading="lazy" alt="The nuclear explosion demo inside the editor: the fireball rising" src="https://brakeza.com/assets/images/nuke-editor-1-302a37434aff04675afbb20288c1002d.jpg" width="1920" height="1032" class="img_WbrY"></p>
+<p><img decoding="async" loading="lazy" alt="The nuclear explosion demo inside the editor: the mushroom cloud" src="https://brakeza.com/assets/images/nuke-editor-2-18332ea0d21d077c7a919ff2bf87db49.jpg" width="1920" height="1032" class="img_WbrY"></p>
+<h2 class="anchor anchorTargetStickyNavbar_gL_n" id="whats-next">What's next<a href="https://brakeza.com/blog/brakeza3d-in-the-browser-and-multiplayer#whats-next" class="hash-link" aria-label="Direct link to What's next" title="Direct link to What's next" translate="no">​</a></h2>
+<p>The web build will keep growing: video playback in the browser is the next obvious gap. On the networking side, the
+plan is more examples and documentation. As always, feedback and bug reports are welcome on
+<a href="https://github.com/rzeronte/brakeza3d" target="_blank" rel="noopener noreferrer" class="">GitHub</a>.</p>]]></content:encoded>
+            <category>Brakeza3D</category>
+        </item>
         <item>
             <title><![CDATA[Brakeza3D 0.26.12: GPU Particles, C++ Plugins and Level of Detail]]></title>
             <link>https://brakeza.com/blog/brakeza3d-0-26-12</link>
