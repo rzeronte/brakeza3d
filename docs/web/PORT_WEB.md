@@ -81,3 +81,16 @@ Decisiones tomadas:
 6. Compilar hasta que enlace, guardando con `#ifdef __EMSCRIPTEN__` lo que no aplica.
 7. Arrancar una escena simple de `TutorialsProject` sin ImGui; luego arreglar shaders uno a uno (TBO, sombras, partículas).
 8. ImGui/editor en web.
+
+## Tamaño de la ventana en el navegador
+
+El motor ocupa toda la página y sigue su tamaño, sin bandas negras ni imagen estirada. Las piezas, todas solo para la web:
+
+| Pieza | Dónde | Qué hace |
+|---|---|---|
+| Canvas al 100 % | `platform/web/shell.html` (`#canvas`) | El CSS da al canvas el tamaño de la página (o del iframe de la web) |
+| Ventana redimensionable | `ComponentWindow::initWindow`, `#ifdef __EMSCRIPTEN__` | `SDL_WINDOW_RESIZABLE`: el SDL de Emscripten iguala el tamaño de dibujo del canvas a su tamaño CSS al arrancar y en cada `resize` del navegador (también al entrar en pantalla completa) y manda `SDL_WINDOWEVENT_SIZE_CHANGED` |
+| Redimensionado | `ComponentWindow::CheckForResizeOpenGLWindow` (común con escritorio) | Rehace G-buffer, cadena de postproceso y demás framebuffers al nuevo tamaño |
+| Tamaño del proyecto | `ComponentWindow::setInitialRendererSize`, `#ifdef __EMSCRIPTEN__` | Se ignora: el render sigue siempre al canvas |
+| Página «Demo Online» | `website/src/pages/demo-online.*` | El recuadro del motor ocupa la ventana bajo la barra de navegación |
+
