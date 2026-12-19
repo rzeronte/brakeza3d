@@ -4,7 +4,7 @@ import styles from './demo-online.module.css';
 
 // The engine itself, compiled to WebAssembly (Emscripten + WebGL 2). The files live in static/demo and are not
 // versioned: build the web target and run `cmake --build build-web --target web_publish` before deploying.
-const DEMO_URL = '/demo/index.html?project=TutorialsProject.json';
+const DEMO_URL = '/demo/index.html';
 
 export default function DemoOnline() {
     const [started, setStarted] = useState(false);
@@ -18,8 +18,8 @@ export default function DemoOnline() {
                     <h1>Online demo</h1>
                     <p className={styles.description}>
                         This is the real engine, compiled to WebAssembly and running on WebGL 2 in your browser.
-                        It opens the tutorial project: use the <b>Demos</b> button at the bottom to jump between
-                        scenes, or <b>Tour</b> to go through them in order. Page Up and Page Down also switch demos.
+                        It starts empty, with the editor open: add objects and lights, or open one of the example
+                        projects from the file browser on the right.
                     </p>
 
                     <div className={styles.player}>
@@ -48,7 +48,7 @@ export default function DemoOnline() {
 
                     <ul className={styles.notes}>
                         <li>Works best in a recent Chrome, Edge or Firefox on a desktop computer. WebGL 2 is required.</li>
-                        <li>Click inside the demo to give it the keyboard.</li>
+                        <li>Click inside the engine to give it the keyboard.</li>
                         <li>
                             The web build runs on a single thread and has no compute shaders or video playback, so
                             some scenes take longer to load and GPU particles fall back to the CPU. The desktop
