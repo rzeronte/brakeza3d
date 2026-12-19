@@ -207,6 +207,42 @@
           "name": "C++ plugins",
           "url": "https://brakeza.com/docs/advanced/cpp-plugins/",
           "children": []
+        },
+        {
+          "name": "Web build (WebAssembly)",
+          "url": "https://brakeza.com/docs/advanced/web-build/",
+          "children": []
+        }
+      ]
+    },
+    {
+      "name": "6) Multiplayer",
+      "url": "",
+      "children": [
+        {
+          "name": "Multiplayer overview",
+          "url": "https://brakeza.com/docs/multiplayer/overview/",
+          "children": []
+        },
+        {
+          "name": "Quick start",
+          "url": "https://brakeza.com/docs/multiplayer/quick-start/",
+          "children": []
+        },
+        {
+          "name": "Net API reference",
+          "url": "https://brakeza.com/docs/multiplayer/net-api/",
+          "children": []
+        },
+        {
+          "name": "Sync model recipes",
+          "url": "https://brakeza.com/docs/multiplayer/sync-models/",
+          "children": []
+        },
+        {
+          "name": "Determinism and debugging",
+          "url": "https://brakeza.com/docs/multiplayer/determinism-and-debugging/",
+          "children": []
         }
       ]
     }

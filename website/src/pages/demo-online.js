@@ -18,7 +18,7 @@ export default function DemoOnline() {
                         <b>This is a limited version of the engine.</b> The browser build has no compute shaders
                         and no threads: everything runs on a single thread, GPU particles run on the CPU, and there
                         is no video playback, so it is slower than the desktop build and some scenes take longer to
-                        load. For the full engine, get the desktop version from the <a href="/downloads">Downloads</a> page.
+                        load. For the full engine, get the desktop version from the <a href="/downloads">Downloads</a> page. To build the web version yourself, see <a href="/docs/advanced/web-build">Web build (WebAssembly)</a>.
                     </div>
                     <a className="button button--primary button--lg" href={DEMO_URL} target="_blank" rel="noopener noreferrer">
                         Open in a new tab
