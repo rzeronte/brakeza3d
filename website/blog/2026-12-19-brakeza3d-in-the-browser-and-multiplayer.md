@@ -1,7 +1,7 @@
 ---
 slug: brakeza3d-in-the-browser-and-multiplayer
 title: "Brakeza3D in the Browser (WebAssembly) and a New Multiplayer Layer"
-description: "Brakeza3D now compiles to WebAssembly and runs in the browser with WebGL 2, with an online demo on the website. Also new: an engine networking layer with lockstep, server-authoritative and rollback models, GPU crowd simulation and a nuclear explosion particle demo."
+description: "Brakeza3D now compiles to WebAssembly and runs in the browser with WebGL 2, with an online demo on the website. Also new: an engine networking layer with lockstep, server-authoritative and rollback models, GPU crowd simulation, a Plugins window for C++ plugins and a nuclear explosion particle demo."
 authors: [eduardo]
 tags: [brakeza3d]
 ---
@@ -81,6 +81,15 @@ Moving hundreds of agents with steering, separation and flow fields is expensive
 animation selection by speed. The GPU only writes positions, velocities and animation; orders, combat and game logic
 stay in Lua. It is off by default and can be turned on with `--set unitSimGPU=true` or `UnitSim.setEnabled(true)` from
 Lua. It is desktop only, since the browser has no compute shaders.
+
+## A Plugins window for C++ plugins
+
+[C++ plugins](/docs/advanced/cpp-plugins), introduced in 0.26.12, now have their own **Plugins** window in the editor.
+It lists every DLL in `plugins/bin` with its status (loaded, failed, disabled or new on disk) and, for each one, its
+details: name, version and author, plugin API version, load time, file, module, exports and dependencies, the globals it
+registers in Lua and, if the plugin exports them, its cost counters per frame. From there you can rescan the folder,
+load new plugins without restarting the engine, retry one that failed, decide which ones load at startup and open
+the folder. No more digging in the console log to find out why a plugin did not load.
 
 ## A new demo: nuclear explosion
 

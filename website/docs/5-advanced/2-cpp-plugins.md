@@ -155,6 +155,8 @@ By default the engine only logs errors. A plugin that fails to load (missing sym
 
 To also see the successful loads and the output of Lua `print`, start the engine with `--log-console` or enable *Output to Console* in the editor menu. Loading happens at startup, so only `--log-console` shows the `[Plugin] Cargado ...` lines.
 
+The editor's **Plugins** window shows the same at a glance: every DLL in `plugins/bin` with its status, version, load time, exports, dependencies, the Lua globals it registered and its cost counters (if it exports them). From there you can rescan the folder, load new plugins without restarting, retry a failed one and choose which ones load at startup.
+
 A quick check from the Lua console:
 
 ```lua
