@@ -13,7 +13,8 @@ if(EMSCRIPTEN)
     set(USE_LUAJIT OFF CACHE BOOL "" FORCE)
     set(BRAKEZA_PLUGINS OFF CACHE BOOL "" FORCE)
     set(BRAKEZA_TRACY OFF CACHE BOOL "" FORCE)
-    set(WEB_DEPS_DIR "${CMAKE_SOURCE_DIR}/platform/web/deps")
+    # Dependencias compiladas con emcmake (fuera de git); -DWEB_DEPS_DIR=... para usar las de otra copia del repo
+    set(WEB_DEPS_DIR "${CMAKE_SOURCE_DIR}/platform/web/deps" CACHE PATH "Web dependencies built with emcmake")
     # Assimp 5.2.5, la misma versión que la build de escritorio: con 5.4 las animaciones FBX salen sin la escala de
     # unidades en los huesos (personajes 100 veces más grandes)
     set(WEB_ASSIMP_DIR "${WEB_DEPS_DIR}/assimp525-install")
@@ -585,6 +586,17 @@ if(EMSCRIPTEN)
     endif()
     set_target_properties(Brakeza3D PROPERTIES SUFFIX ".html")
     target_link_options(Brakeza3D PRIVATE "--pre-js=${CMAKE_SOURCE_DIR}/platform/web/url_args.js")
+    # Página propia (carga con barra de progreso, pantalla completa) en lugar de la de Emscripten
+    target_link_options(Brakeza3D PRIVATE "--shell-file=${CMAKE_SOURCE_DIR}/platform/web/shell.html")
+    set_property(TARGET Brakeza3D APPEND PROPERTY LINK_DEPENDS ${CMAKE_SOURCE_DIR}/platform/web/shell.html)
+    # web_publish: copia la build a website/static/demo (la sección "Demo Online" de la web). No va a git: se sube con el deploy
+    add_custom_target(web_publish
+            COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_SOURCE_DIR}/website/static/demo
+            COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE_DIR:Brakeza3D>/Brakeza3D.html ${CMAKE_SOURCE_DIR}/website/static/demo/index.html
+            COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE_DIR:Brakeza3D>/Brakeza3D.js $<TARGET_FILE_DIR:Brakeza3D>/Brakeza3D.wasm
+                    $<TARGET_FILE_DIR:Brakeza3D>/Brakeza3D.data ${CMAKE_SOURCE_DIR}/website/static/demo/
+            DEPENDS Brakeza3D
+            COMMENT "Copying the web build to website/static/demo")
     set_property(TARGET Brakeza3D APPEND PROPERTY LINK_DEPENDS ${CMAKE_SOURCE_DIR}/platform/web/url_args.js)
     option(BRAKEZA_WEB_REMOTE_LOG "Send stdout to platform/web/serve.py (debug)" OFF)
     if(BRAKEZA_WEB_REMOTE_LOG)

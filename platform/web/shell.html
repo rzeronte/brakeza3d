@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Brakeza3D - Online demo</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #0b0d12; color: #d8dde6; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; overflow: hidden; }
+  #stage { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; }
+  #canvas { display: block; max-width: 100%; max-height: 100%; aspect-ratio: 16 / 9; outline: none; background: #000; }
+  #overlay { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; background: #0b0d12; transition: opacity .4s; }
+  #overlay.hidden { opacity: 0; pointer-events: none; }
+  #title { font-size: 22px; letter-spacing: .08em; font-weight: 600; }
+  #bar { width: min(420px, 70vw); height: 6px; background: #1f2430; border-radius: 3px; overflow: hidden; }
+  #fill { height: 100%; width: 0; background: #e0a526; transition: width .2s; }
+  #status { font-size: 13px; color: #8a93a3; min-height: 1em; text-align: center; max-width: 80vw; }
+  #error { display: none; color: #ff7a6b; font-size: 14px; max-width: 80vw; text-align: center; }
+  #fs { position: fixed; right: 12px; bottom: 12px; padding: 6px 12px; border: 1px solid #3a4150; border-radius: 4px; background: rgba(11,13,18,.7); color: #d8dde6; font-size: 12px; cursor: pointer; }
+  #fs:hover { border-color: #e0a526; }
+</style>
+</head>
+<body>
+<div id="stage"><canvas id="canvas" tabindex="-1" oncontextmenu="event.preventDefault()"></canvas></div>
+<div id="overlay">
+  <div id="title">BRAKEZA3D</div>
+  <div id="bar"><div id="fill"></div></div>
+  <div id="status">Downloading...</div>
+  <div id="error"></div>
+</div>
+<button id="fs" type="button">Fullscreen</button>
+<script>
+  var canvas = document.getElementById('canvas');
+  var overlay = document.getElementById('overlay');
+  var fill = document.getElementById('fill');
+  var statusEl = document.getElementById('status');
+  var errorEl = document.getElementById('error');
+
+  function fail(text) {
+    errorEl.textContent = text;
+    errorEl.style.display = 'block';
+    statusEl.textContent = '';
+    overlay.classList.remove('hidden');
+  }
+
+  if (!document.createElement('canvas').getContext('webgl2')) {
+    fail('This demo needs WebGL 2. Try a recent Chrome, Edge or Firefox on a desktop computer.');
+  }
+
+  canvas.addEventListener('webglcontextlost', function (e) {
+    fail('The WebGL context was lost. Reload the page to start again.');
+    e.preventDefault();
+  });
+  canvas.addEventListener('mousedown', function () { canvas.focus(); });
+  document.getElementById('fs').addEventListener('click', function () {
+    if (canvas.requestFullscreen) canvas.requestFullscreen();
+  });
+
+  var Module = {
+    canvas: canvas,
+    print: function (text) { console.log(text); },
+    printErr: function (text) { console.warn(text); },
+    setStatus: function (text) {
+      if (!text) { overlay.classList.add('hidden'); return; }
+      // Emscripten reports "Downloading data... (loaded/total)"
+      var m = text.match(/\((\d+(\.\d+)?)\/(\d+)\)/);
+      if (m) {
+        var pct = Math.round(100 * parseFloat(m[1]) / parseInt(m[3], 10));
+        fill.style.width = pct + '%';
+        statusEl.textContent = 'Downloading the engine and the demo scenes... ' + pct + '%';
+      } else {
+        statusEl.textContent = text.replace(/\.\.\..*/, '...');
+      }
+    },
+    totalDependencies: 0,
+    monitorRunDependencies: function (left) {
+      this.totalDependencies = Math.max(this.totalDependencies, left);
+      if (left === 0) {
+        fill.style.width = '100%';
+        statusEl.textContent = 'Starting...';
+        setTimeout(function () { overlay.classList.add('hidden'); canvas.focus(); }, 1500);
+      }
+    },
+    onAbort: function (what) { fail('The engine stopped: ' + what); }
+  };
+  window.onerror = function (msg) { if (String(msg).indexOf('ResizeObserver') < 0) statusEl.textContent = String(msg); };
+</script>
+{{{ SCRIPT }}}
+</body>
+</html>

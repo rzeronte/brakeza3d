@@ -35,3 +35,6 @@ plugins/bin/
 /build-web/
 /build-web.log
 /link.log
+
+# Web build copied by the web_publish target (uploaded with the website deploy, not versioned)
+/website/static/demo/
