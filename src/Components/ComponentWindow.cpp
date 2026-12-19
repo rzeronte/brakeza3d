@@ -176,7 +176,11 @@ void ComponentWindow::InitWindow()
         SETUP->screenWidth,
         SETUP->screenHeight,
 #ifdef __EMSCRIPTEN__
-        SDL_WINDOW_OPENGL       // en la web el tamaño lo fija el canvas; MAXIMIZED lo deja a 0x0 si la pestaña no está visible
+        // Navegador: el tamaño lo marca el CSS del canvas (platform/web/shell.html, 100% de la página). Con RESIZABLE el
+        // SDL de Emscripten ajusta el canvas a ese tamaño al arrancar y en cada cambio de la ventana del navegador (o al
+        // entrar en pantalla completa) y manda SDL_WINDOWEVENT_SIZE_CHANGED, que rehace los framebuffers como en
+        // escritorio (CheckForResizeOpenGLWindow). Sin MAXIMIZED: lo deja a 0x0 si la pestaña no está visible
+        SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE
 #else
         SDL_WINDOW_OPENGL | SDL_WINDOW_INPUT_FOCUS | SDL_WINDOW_RESIZABLE | SDL_WINDOW_MAXIMIZED
 #endif
@@ -1089,8 +1093,8 @@ void ComponentWindow::setRendererSize(int w, int h)
 void ComponentWindow::setInitialRendererSize(int w, int h)
 {
 #ifdef __EMSCRIPTEN__
-    // En la web el canvas tiene tamaño fijo y no llega ningún evento de redimensionado que rehaga los buffers:
-    // cambiar aquí el tamaño de render dejaría la cadena de postproceso con un tamaño distinto al de los FBOs
+    // Navegador: el tamaño de render sigue siempre al del canvas (la página entera), que cambia con la ventana del
+    // navegador; el tamaño guardado en el proyecto no aplica y dejaría la cadena de postproceso con otro tamaño que sus FBOs
     (void) w; (void) h;
     return;
 #endif

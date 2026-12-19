@@ -6,9 +6,10 @@
 <title>Brakeza3D - Online demo</title>
 <style>
   html, body { margin: 0; height: 100%; background: #0b0d12; color: #d8dde6; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; overflow: hidden; }
-  #stage { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; }
-  /* Fill the page (or the iframe of the website) keeping 16:9; SDL scales the mouse to the drawing size */
-  #canvas { display: block; width: min(100vw, calc(100vh * 16 / 9)) !important; height: auto !important; aspect-ratio: 16 / 9; outline: none; background: #000; }
+  #stage { position: fixed; inset: 0; }
+  /* The canvas takes the whole page (or the iframe of the website). The engine window is resizable on the web: SDL
+     sets the drawing size to this CSS size and the engine rebuilds its framebuffers, so there is no stretching */
+  #canvas { display: block; width: 100vw; height: 100vh; outline: none; background: #000; }
   #overlay { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; background: #0b0d12; transition: opacity .4s; }
   #overlay.hidden { opacity: 0; pointer-events: none; }
   #title { font-size: 22px; letter-spacing: .08em; font-weight: 600; }
