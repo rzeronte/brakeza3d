@@ -116,6 +116,7 @@ const config = {
             label: 'Documentation',
           },
           {to: '/downloads', label: 'Downloads', position: 'left'},
+          {to: '/demo-online', label: 'Demo Online', position: 'left'},
           {to: '/gallery', label: 'Gallery', position: 'left'},
           {to: '/videos', label: 'Videos', position: 'left'},
           {to: '/assets-hub', label: 'Assets Hub', position: 'left'},
