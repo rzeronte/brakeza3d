@@ -141,7 +141,7 @@ Unknown parameters stop the engine at startup, so do not add your own (for examp
 ## Publish it on the website
 ---
 
-The [Online demo](/demo-online) page opens `website/static/demo/index.html` in a new tab. To update it:
+The [Online demo](/demo-online) page has two buttons that open `website/static/demo/index.html` in a new tab: the engine alone, and with `?project=TutorialsProject.json`. To update it:
 
 ```bash
 emcmake cmake -B build-web -G Ninja -DCMAKE_BUILD_TYPE=Release -DBRAKEZA_WEB_REMOTE_LOG=OFF .

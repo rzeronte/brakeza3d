@@ -11,3 +11,14 @@
     color: var(--ifm-color-warning-contrast-foreground);
     border-radius: 4px;
 }
+
+.buttons {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1rem;
+}
+
+.hint {
+    margin-top: 1rem;
+    color: var(--ifm-font-color-secondary);
+}

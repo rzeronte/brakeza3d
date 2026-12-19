@@ -5,6 +5,8 @@ import styles from './demo-online.module.css';
 // The engine itself, compiled to WebAssembly (Emscripten + WebGL 2). The files live in static/demo and are not
 // versioned: build the web target and run `cmake --build build-web --target web_publish` before deploying.
 const DEMO_URL = '/demo/index.html';
+// The tutorial project opens with its demo browser (Demos / Tour buttons at the bottom)
+const TUTORIALS_URL = '/demo/index.html?project=TutorialsProject.json';
 
 export default function DemoOnline() {
     return (
@@ -20,9 +22,18 @@ export default function DemoOnline() {
                         is no video playback, so it is slower than the desktop build and some scenes take longer to
                         load. For the full engine, get the desktop version from the <a href="/downloads">Downloads</a> page. To build the web version yourself, see <a href="/docs/advanced/web-build">Web build (WebAssembly)</a>.
                     </div>
-                    <a className="button button--primary button--lg" href={DEMO_URL} target="_blank" rel="noopener noreferrer">
-                        Open in a new tab
-                    </a>
+                    <div className={styles.buttons}>
+                        <a className="button button--primary button--lg" href={DEMO_URL} target="_blank" rel="noopener noreferrer">
+                            Open the engine
+                        </a>
+                        <a className="button button--secondary button--lg" href={TUTORIALS_URL} target="_blank" rel="noopener noreferrer">
+                            Open the tutorial demos
+                        </a>
+                    </div>
+                    <p className={styles.hint}>
+                        Both open in a new tab. The first one starts the editor with an empty scene; the second one loads
+                        the tutorial project, with a demo browser to jump between the example scenes.
+                    </p>
                 </div>
             </main>
         </Layout>
