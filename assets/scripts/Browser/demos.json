@@ -381,6 +381,28 @@
       ]
     },
     {
+      "scene": "../assets/scenes/Examples/ParticlesAndCrowds/NuclearExplosion.json",
+      "title": "Nuclear explosion",
+      "category": "Particles and crowds",
+      "summary": "A mushroom cloud made only of particle emitters. Each detonation spawns ten emitters (flash, shockwave, debris, base surge, fiery core, stem, fireball, cap dome, cap ring and a condensation ring) that a small Lua director moves and retunes every frame for about 25 seconds: the fireball rises and cools down, the cap grows and turns grey, the stem twists upwards and a dust ring races along the ground. A point light follows the fireball and fades out. Five nuclear variants (classic, megaton, desert test, dirty night, plasma) and four ordinary explosions built from the same layers (grenade, car bomb, gas tank, demolition).",
+      "controls": [
+        "Space       detonate (up to three at once)",
+        "1 - 9       pick a variant and detonate (6-9: ordinary explosions)",
+        "A           automatic detonation on/off",
+        "Up/Down     scale of the next explosion",
+        "Left/Right  orbit the camera",
+        "Mouse wheel  zoom",
+        "H           show/hide the panel"
+      ],
+      "learn": [
+        "Scene script: NuclearExplosion.lua (the EFECTO section can be copied into any project: Nuke.spawn / Nuke.update)",
+        "ObjectFactory.ParticleEmitter + emitter:getContext() to build emitters from Lua",
+        "Changing SHAPE_RADIUS, PARTICLES_BY_SECOND and the colours every frame animates an emitter over time",
+        "EmitterShape TORUS + OUTWARD for the cap, CYLINDER + SWIRL for the stem, SPIRAL_RADIAL_SPEED for the ground shockwave",
+        "emitter:createAttachedLight + getAttachedLight():setColor for the light of the fireball"
+      ]
+    },
+    {
       "scene": "../assets/scenes/Examples/ParticlesAndCrowds/SwarmBoidsTest.json",
       "title": "Swarm (boids)",
       "category": "Particles and crowds",

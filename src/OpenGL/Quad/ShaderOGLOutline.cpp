@@ -11,6 +11,7 @@
 #include <fstream>
 #include <sstream>
 #include "../../../include/OpenGL/Quad/ShaderOGLOutline.h"
+#include "../../../include/OpenGL/GLSLPlatform.h"
 #include "../../../include/OpenGL/ShaderOGLImage.h"
 #include "../../../include/Components/Components.h"
 #include "../../../include/3D/Image3D.h"
@@ -138,7 +139,9 @@ void main() { FragColor = vec4(lineColor, 1.0); }
 
     auto compileShader = [](GLenum type, const char *src, const char *tag) -> GLuint {
         GLuint id = glCreateShader(type);
-        glShaderSource(id, 1, &src, nullptr);
+        const std::string platformSrc = GLSLPlatform::Adapt(src, type == GL_VERTEX_SHADER ? GLSLPlatform::Stage::Vertex : GLSLPlatform::Stage::Fragment);
+        const char *platformPtr = platformSrc.c_str();
+        glShaderSource(id, 1, &platformPtr, nullptr);
         glCompileShader(id);
         GLint ok; glGetShaderiv(id, GL_COMPILE_STATUS, &ok);
         if (!ok) {

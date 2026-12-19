@@ -1,0 +1,63 @@
+{
+	"name":	"LockstepCubesProject",
+	"description":	"Deterministic lockstep demo: 200 cubes moved by orders from two peers, with checksums, desync dumps and replay (see LockstepCubes.lua)",
+	"gravity":	{
+		"x":	0,
+		"y":	-9.800000190734863,
+		"z":	0
+	},
+	"scripts":	[
+		{
+			"name":	"LockstepCubes",
+			"codeFile":	"../assets/scripts/Examples/Network/LockstepCubes.lua",
+			"typesFile":	"../assets/scripts/Examples/Network/LockstepCubes.json"
+		}
+	],
+	"scenes":	[],
+	"cli_params":	[
+		{
+			"name":	"netRole",
+			"type":	"string",
+			"default":	"host"
+		},
+		{
+			"name":	"netAddress",
+			"type":	"string",
+			"default":	"127.0.0.1"
+		},
+		{
+			"name":	"netPort",
+			"type":	"number",
+			"default":	27016
+		},
+		{
+			"name":	"netSeconds",
+			"type":	"number",
+			"default":	30
+		},
+		{
+			"name":	"netCubes",
+			"type":	"number",
+			"default":	200
+		},
+		{
+			"name":	"inputDelay",
+			"type":	"number",
+			"default":	4
+		},
+		{
+			"name":	"desyncAt",
+			"type":	"number",
+			"default":	-1
+		},
+		{
+			"name":	"replaySpeed",
+			"type":	"number",
+			"default":	1
+		}
+	],
+	"resolution":	{
+		"width":	640,
+		"height":	360
+	}
+}

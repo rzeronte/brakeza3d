@@ -19,5 +19,6 @@ void LUAIntegration(sol::state &lua)
     LUAIntegrationLights(lua);
     LUAIntegrationShaders(lua);
     LUAIntegrationTables(lua);
+    LUAIntegrationNet(lua);
     PluginManager::RegisterAll(lua);   // clases C++ de terceros (plugins/bin/*.dll), al final: pueden usar los tipos del motor
 }

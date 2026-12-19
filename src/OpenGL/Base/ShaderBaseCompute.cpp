@@ -7,6 +7,7 @@
  * Copyright (C) 2018-2026 Eduardo Rodríguez Álvarez
  * License: GNU General Public License v3.0 (see LICENSE)
  */
+#include "../../../include/OpenGL/GLSLPlatform.h"
 #include "../../../include/OpenGL/Base/ShaderBaseCompute.h"
 #include "../../../include/Misc/AssetPaths.h"
 #include "../../../include/Misc/Logging.h"
@@ -37,6 +38,10 @@ void ShaderBaseCompute::PrepareBackground()
 
 void ShaderBaseCompute::PrepareMainThread()
 {
+    if (!GLSLPlatform::ComputeShadersAvailable()) {
+        LOG_WARNING("[ShaderBaseCompute] Compute shaders not available on this platform: %s", computeFilePath.c_str());
+        return;
+    }
     if (sourceCS.empty()) {
         LOG_ERROR("[ShaderBaseCompute] Empty source for: %s", computeFilePath.c_str());
         return;

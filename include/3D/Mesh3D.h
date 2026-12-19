@@ -143,6 +143,7 @@ protected:
     // LOD de geometría (ver GeometryLOD.h): modo del objeto y último nivel/tamaño con el que se dibujó
     GeometryLODMode geoLodMode = GeometryLODMode::Auto;
     int geoLodLevel = 0;
+    int geoLodCrowdDrop = 0;   // niveles añadidos por el LOD por densidad al último nivel elegido (ver CrowdLOD.h)
     float geoLodPx = 0.0f;
 public:
 
@@ -183,6 +184,9 @@ public:
     virtual void FillOGLBuffers();
     virtual void ShadowMappingPass();
     virtual void UpdateBoundingBox();
+    // Triángulos de CPU (modelTriangles) bajo demanda: las instancias animadas que comparten AnimationData no los crean al
+    // cargar (son ~1500 objetos Triangle por civil); física, rejilla y cálculos de submesh llaman aquí antes de leerlos.
+    virtual void EnsureModelTriangles() {}
     void updateSubmeshFrustumVisibility();
     [[nodiscard]] btBvhTriangleMeshShape *getTriangleMeshFromMesh3D(btVector3 inertia) const;
     [[nodiscard]] btConvexHullShape *getConvexHullShapeFromMesh(btVector3 inertia);
@@ -262,6 +266,8 @@ public:
     [[nodiscard]] int getGeometryLODLevel() const                                 { return geoLodLevel; }
     [[nodiscard]] float getGeometryLODPixels() const                              { return geoLodPx; }
     void setGeometryLODState(int level, float px)                                 { geoLodLevel = level; geoLodPx = px; }
+    [[nodiscard]] int getGeometryLODCrowdDrop() const                             { return geoLodCrowdDrop; }
+    void setGeometryLODCrowdDrop(int d)                                           { geoLodCrowdDrop = d; }
     [[nodiscard]] const std::set<int> &getEmissiveMaterials() const               { return emissiveMaterials; }
     // true si la submesh con ese materialIndex emite (con la emision del mesh activa)
     [[nodiscard]] bool isMaterialEmissive(int materialIndex) const                { return emissiveMaterials.empty() || emissiveMaterials.count(materialIndex) > 0; }

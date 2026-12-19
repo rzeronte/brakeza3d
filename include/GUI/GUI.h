@@ -139,6 +139,8 @@ namespace GUIType
         BROWSER,
         UI_MANAGER,
         PROJECT_BUILD,
+        NETWORK,
+        PLUGINS,
     };
 
     struct WindowGUI {
@@ -402,6 +404,7 @@ namespace GUIType
     X(DRAGGABLE_UI_ITEM, 0, 0) \
     X(FOLDER_ADD, 0, 0) \
     X(SCENE_SAVE_OBJECTS, 0, 0) \
+    X(WIN_PLUGINS, 0, 0) \
 
 // IconObject is declared in GUITypes.h (no ImGui dependency)
 

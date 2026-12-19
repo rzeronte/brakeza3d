@@ -36,7 +36,9 @@ void Logging::Message(const std::string &message, ...)
 void Logging::OutputVa(const char *message, bool forceSTD, va_list args)
 {
     // Con el log apagado solo pasan los errores (forceSTD), a la salida estándar
+#ifndef __EMSCRIPTEN__   // en la web todo va a la consola del navegador: no hay otra forma de verlo
     if (!Config::get()->ENABLE_LOGGING_CONSOLE && !forceSTD) return;
+#endif
 
     va_list args_copy;
     va_copy(args_copy, args);

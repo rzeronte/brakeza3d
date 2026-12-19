@@ -8,6 +8,7 @@
  * License: GNU General Public License v3.0 (see LICENSE)
  */
 #include "../../include/Render/GeometryLOD.h"
+#include "../../include/Render/CrowdLOD.h"
 #include "../../include/3D/Mesh3D.h"
 #include "../../include/3D/Mesh3DAnimation.h"
 #include "../../include/Components/ComponentRender.h"
@@ -117,6 +118,7 @@ int GeometryLOD::SelectLevel(Mesh3D *o)
 
     if (!cfg.enabled || o->getGeometryLODMode() == GeometryLODMode::Off) {
         ++statsCur.forced;
+        o->setGeometryLODCrowdDrop(0);
         o->setGeometryLODState(0, px);
         return 0;
     }
@@ -125,11 +127,22 @@ int GeometryLOD::SelectLevel(Mesh3D *o)
     int raw = 0;
     for (int k = 0; k < cfg.levels; k++) if (px < cfg.px[k]) raw = k + 1;
 
-    // Histéresis: para volver a un nivel más detallado hay que pasarse del umbral un margen
-    int level = o->getGeometryLODLevel();
-    level = std::min(level, cfg.levels);
+    // Histéresis: para volver a un nivel más detallado hay que pasarse del umbral un margen. Se aplica al nivel POR TAMAÑO (sin lo
+    // que añadió el LOD por densidad), así al salir del grupo vuelve en el acto a su nivel normal.
+    int level = o->getGeometryLODLevel() - o->getGeometryLODCrowdDrop();
+    level = std::clamp(level, 0, cfg.levels);
     if (raw > level) level = raw;
     else if (raw < level && px > cfg.px[level - 1] * (1.0f + cfg.hysteresis)) level = raw;
+
+    // LOD por densidad (ver CrowdLOD.h): dentro de un grupo apiñado, geoDrop niveles más (nunca en primer plano)
+    int drop = 0;
+    const CrowdLODSettings &crowd = CrowdLOD::settings;
+    if (crowd.enabled && crowd.geoDrop > 0 && o->isCrowdInterior() && px < crowd.keepPx) {
+        drop = std::min(crowd.geoDrop, cfg.levels - level);
+        if (drop > 0) ++CrowdLOD::statsCur.geoDropped;
+    }
+    o->setGeometryLODCrowdDrop(drop);
+    level += drop;
 
     o->setGeometryLODState(level, px);
     ++statsCur.objects[level];

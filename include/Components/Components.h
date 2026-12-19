@@ -18,6 +18,7 @@
 #include "ComponentSound.h"
 #include "ComponentWindow.h"
 #include "ComponentScripting.h"
+#include "ComponentNetwork.h"
 
 enum ComponentID {
     COMPONENT_WINDOW = 0,
@@ -26,7 +27,8 @@ enum ComponentID {
     COMPONENT_COLLISIONS = 3,
     COMPONENT_INPUT = 4,
     COMPONENT_SOUND = 5,
-    COMPONENT_RENDER = 6
+    COMPONENT_NETWORK = 6,   // antes que Render: sus ticks (onNetTick) corren antes de dibujar el frame
+    COMPONENT_RENDER = 7     // era 6: los plugins C++ compilados contra las cabeceras antiguas hay que recompilarlos
 };
 
 class Components
@@ -47,6 +49,7 @@ public:
     [[nodiscard]] ComponentInput        *Input() const              { return (ComponentInput *)      components[COMPONENT_INPUT]; }
     [[nodiscard]] ComponentSound        *Sound() const              { return (ComponentSound *)      components[COMPONENT_SOUND]; }
     [[nodiscard]] ComponentScripting    *Scripting() const          { return (ComponentScripting *)  components[COMPONENT_SCRIPTING]; }
+    [[nodiscard]] ComponentNetwork      *Network() const            { return (ComponentNetwork *)    components[COMPONENT_NETWORK]; }
     [[nodiscard]] std::vector<Component *> getComponents() const    { return components; }
 };
 

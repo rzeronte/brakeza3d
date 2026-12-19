@@ -60,5 +60,6 @@ void LUAIntegrationMeshes(sol::state &lua);
 void LUAIntegrationLights(sol::state &lua);
 void LUAIntegrationShaders(sol::state &lua);
 void LUAIntegrationTables(sol::state &lua);
+void LUAIntegrationNet(sol::state &lua);
 
 #endif //BRAKEZA3D_LUAINTEGRATION_H

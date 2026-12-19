@@ -1,0 +1,68 @@
+{
+	"name":	"ServerAuthProject",
+	"description":	"Authoritative server demo: one controllable ball per player, delta snapshots, interpolation, prediction and reconciliation, relevance by distance (see ServerAuthDemo.lua)",
+	"gravity":	{
+		"x":	0,
+		"y":	-9.800000190734863,
+		"z":	0
+	},
+	"scripts":	[
+		{
+			"name":	"ServerAuthDemo",
+			"codeFile":	"../assets/scripts/Examples/Network/ServerAuthDemo.lua",
+			"typesFile":	"../assets/scripts/Examples/Network/ServerAuthDemo.json"
+		}
+	],
+	"scenes":	[],
+	"cli_params":	[
+		{
+			"name":	"netRole",
+			"type":	"string",
+			"default":	"host"
+		},
+		{
+			"name":	"netAddress",
+			"type":	"string",
+			"default":	"127.0.0.1"
+		},
+		{
+			"name":	"netPort",
+			"type":	"number",
+			"default":	27017
+		},
+		{
+			"name":	"netSeconds",
+			"type":	"number",
+			"default":	30
+		},
+		{
+			"name":	"netBot",
+			"type":	"string",
+			"default":	"false"
+		},
+		{
+			"name":	"netWanderers",
+			"type":	"number",
+			"default":	80
+		},
+		{
+			"name":	"netRelevance",
+			"type":	"number",
+			"default":	30
+		},
+		{
+			"name":	"netView",
+			"type":	"string",
+			"default":	"false"
+		},
+		{
+			"name":	"netExpect",
+			"type":	"number",
+			"default":	0
+		}
+	],
+	"resolution":	{
+		"width":	640,
+		"height":	360
+	}
+}

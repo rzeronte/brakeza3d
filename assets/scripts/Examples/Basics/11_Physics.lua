@@ -28,7 +28,9 @@ local function isOnGround()
 
     local p = this:getPosition()
     local halfHeight = 0.484 * (tonumber(this:getScale()) or 1.0)     -- cube.fbx mide ~0.97 sin escalar
-    local from = Vertex3D.new(p.x, p.y - halfHeight - 0.05, p.z)      -- fuera de la propia caja
+    -- El rayo sale de dentro de la caja (Bullet no cuenta la forma en la que empieza el rayo). Si saliera justo
+    -- por debajo, con la caja apoyada y algo hundida en el suelo, empezaría dentro del suelo y no lo tocaría.
+    local from = Vertex3D.new(p.x, p.y - halfHeight * 0.5, p.z)
     local to   = Vertex3D.new(p.x, p.y - halfHeight - 0.45, p.z)
     return Components:Collisions():isRayCollisionWith(from, to, groundObject)
 end

@@ -9,6 +9,7 @@
  */
 #include "../../include/Render/ProfilerZones.h"
 #include "../../include/Render/GeometryLOD.h"
+#include "../../include/Render/CrowdLOD.h"
 #include "imgui.h"
 #include <algorithm>
 #include <chrono>
@@ -377,6 +378,9 @@ void ComponentRender::onEnd()
 void ComponentRender::onSDLPollEvent(SDL_Event *event, bool &finish)
 {
     selection.processSDLEvent(event);
+    // Pulsacion nueva: picking fresco en este frame. La suelta se lee al llegar su evento, antes de dibujar; si llega
+    // en un frame posterior (lo normal) encuentra la imagen de este, no una de hasta PICKING_MAX_AGE_MS atras
+    if (event->type == SDL_MOUSEBUTTONDOWN) requestPickingPass();
 }
 
 void ComponentRender::updateFrustum()
@@ -388,6 +392,7 @@ void ComponentRender::updateFrustum()
     lodProjOrtho = proj[3][3] == 1.0f;
     Mesh3DAnimation::LodBeginFrame();
     GeometryLOD::BeginFrame();
+    CrowdLOD::BeginFrame();
 
     // Gribb-Hartmann: extract 6 frustum pla     nes from the VP matrix (GLM column-major)
     auto extract = [&](float sign, int row) {
@@ -474,12 +479,21 @@ void ComponentRender::onUpdateSceneObjects(std::vector<Object3D*> &sceneObjects)
 
     { BZ_ZONE_N("Render: sort + updateFrustum"); updateFrustum(); }
 
+    // UnitSimGPU: posiciones y eventos del frame anterior a los Object3D antes de que los scripts los lean
+    if (Components::get()->Scripting()->getStateLUAScripts() == Config::LUA_PLAY) {
+        BZ_ZONE_N("UnitSimGPU: readback");
+        Brakeza::get()->getUnitSim().beginFrame();
+    }
+
     // Pasada 1: scripts en TODOS los objetos activos, independientemente del frustum
     Profiler::StartMeasure(Profiler::get()->getComponentMeasures(), "Scripts");
     for (const auto &o : sceneObjects) {
         if (!o->isEnabled()) continue;
         o->onUpdateScripts();
     }
+    // Scripts con ritmo externo (Object3D::setScriptExternalTick): su sistema central los ejecuta aqui, en el mismo punto del frame
+    // en que habrian corrido sus onUpdate (tras los scripts globales y de objeto, antes del CrowdSolver)
+    if (Components::get()->Scripting()->getStateLUAScripts() == Config::LUA_PLAY) ScriptLUA::RunExternalHandlers();
     Profiler::EndMeasure(Profiler::get()->getComponentMeasures(), "Scripts");
 
     // CrowdSolver: tras TODOS los scripts (globales y de objeto) separa los agentes con las posiciones finales de este fotograma;
@@ -489,6 +503,10 @@ void ComponentRender::onUpdateSceneObjects(std::vector<Object3D*> &sceneObjects)
         Profiler::StartMeasure(measures, "CrowdStep");
         Brakeza::get()->getCrowd().step(Brakeza::get()->getScriptDeltaTime());
         Profiler::EndMeasure(measures, "CrowdStep");
+        // UnitSimGPU: sube lo que ha cambiado la CPU y lanza los pases de compute (el resultado se lee al empezar el frame siguiente)
+        Profiler::StartMeasure(measures, "UnitSimGPU");
+        { BZ_ZONE_N("UnitSimGPU: step"); Brakeza::get()->getUnitSim().step(Brakeza::get()->getScriptDeltaTime()); }
+        Profiler::EndMeasure(measures, "UnitSimGPU");
     }
 
     // Pasada 2: render solo para objetos visibles (scripts ya ejecutados, no se repiten)
@@ -506,6 +524,7 @@ void ComponentRender::onUpdateSceneObjects(std::vector<Object3D*> &sceneObjects)
     int visible = 0, culled = 0;
     {
     BZ_ZONE_N("GBuffer: object loop (frustum + onUpdate + enqueue)");
+    Mesh3DAnimation::deferPoses = true;   // poses en paralelo tras el bucle (Mesh3DAnimation::FlushDeferredPoses)
     for (const auto &o: sceneObjects) {
         if (!o->isEnabled()) continue;
         // renderHidden (niebla de guerra): igual que fuera de cámara -- scripts ya corrieron arriba
@@ -516,6 +535,7 @@ void ComponentRender::onUpdateSceneObjects(std::vector<Object3D*> &sceneObjects)
         o->onUpdate();
     }
     }
+    Mesh3DAnimation::FlushDeferredPoses();   // antes de vaciar las colas: leen las matrices de huesos por puntero
     // Fase 3 (Etapa 1): los Mesh3D estáticos/Deferred se encolaron durante el bucle de arriba
     // (Mesh3D::onUpdate() -> EnqueueOpaque) en vez de dibujarse al instante -- se dibujan todos
     // aquí, ordenados. RestoreDefaultRenderState() se mueve a DESPUÉS del flush a propósito: es
@@ -1188,6 +1208,52 @@ void ComponentRender::DrawImage2DFromImageToFB(Image* img, int x, int y, int w, 
     );
 }
 
+void ComponentRender::DrawImage2DRotatedToFB(Image* img, float x, float y, float w, float h, float angleDeg,
+                                             float pivotX, float pivotY, const std::string &fb, float alpha,
+                                             bool flipX, float tintR, float tintG, float tintB)
+{
+    if (!img || !img->isLoaded() || !shaders.shaderUIBatch) return;
+    const bool batched = batchUIQuads();
+    if (!batched) flushUIBatch();
+
+    auto *win = Components::get()->Window();
+    int rw, rh;
+    getTargetSize(fb, rw, rh);
+    const float rx = (float)rw / (float)win->getWidth();
+    const float ry = (float)rh / (float)win->getHeight();
+
+    // Esquinas giradas en px de ventana (y hacia abajo: ángulo positivo = horario en pantalla)
+    const float px = x + w * pivotX, py = y + h * pivotY;
+    const float a = angleDeg * 0.017453292519943295f;
+    const float c = cosf(a), s = sinf(a);
+    auto rot = [&](float cx, float cy, float &ox, float &oy) {
+        const float dx = cx - px, dy = cy - py;
+        ox = px + dx * c - dy * s;
+        oy = py + dx * s + dy * c;
+    };
+    float tlx, tly, trx, try_, blx, bly, brx, bry;
+    rot(x,     y,     tlx, tly);
+    rot(x + w, y,     trx, try_);
+    rot(x,     y + h, blx, bly);
+    rot(x + w, y + h, brx, bry);
+    const float u0 = flipX ? 1.f : 0.f, u1 = flipX ? 0.f : 1.f;
+    // Mismo orden de triángulos que appendQuad: (0,1)(1,0)(0,0) (0,1)(1,1)(1,0)
+    const float q[6 * 4] = {
+        blx, bly, u0, 1.f,
+        trx, try_, u1, 0.f,
+        tlx, tly, u0, 0.f,
+        blx, bly, u0, 1.f,
+        brx, bry, u1, 1.f,
+        trx, try_, u1, 0.f,
+    };
+    ShaderOGLUIBatch::Key key;
+    key.fbo = resolveFB(fb); key.rw = rw; key.rh = rh;
+    key.texture = img->getOGLTextureID();
+    key.blend   = ShaderOGLUIBatch::Blend::Image;
+    shaders.shaderUIBatch->appendTriangles(key, q, 6, 0.f, 0.f, rx, ry, Color(tintR, tintG, tintB, alpha));
+    if (!batched) flushUIBatch();
+}
+
 void ComponentRender::drawGroundCircle(Object3D* obj, float r, float g, float b, float a, float radius) const
 {
     if (!obj) return;
@@ -1284,7 +1350,9 @@ void ComponentRender::drawFillObject(Object3D* obj, float r, float g, float b, f
     UpdateCameraUBO();   // ver drawOutlineSubmesh
     const GLuint fbo = Components::get()->Window()->getForegroundFramebuffer();
     if (auto* anim = dynamic_cast<Mesh3DAnimation*>(obj)) {
-        // mismo criterio que el flash de Mesh3DAnimation::onUpdate: pose horneada (feedbackBuffer)
+        // mismo criterio que el flash de Mesh3DAnimation::onUpdate: pose horneada (feedbackBuffer). Se pide que se siga horneando
+        // mientras se pinte (antes lo garantizaba la selección, que ya no fuerza la pose en juego)
+        anim->requestBakedPose();
         for (const auto& mm : anim->getMeshData()) {
             shaders.shaderOGLColor->RenderTint(anim->getModelMatrix(), mm.feedbackBuffer, mm.uvBuffer, mm.feedbackNormalBuffer,
                 static_cast<int>(mm.vertices.size()), Color(r, g, b, 1.0f), a, fbo, 0, 0);
@@ -1376,6 +1444,7 @@ Vertex3D ComponentRender::getSubmeshTop(Object3D* obj, const std::string& submes
     if (!obj) return Vertex3D::zero();
     auto* mesh = dynamic_cast<Mesh3D*>(obj);
     if (!mesh) return obj->getPosition();
+    mesh->EnsureModelTriangles();
 
     for (const auto& md : mesh->getMeshData()) {
         if (md.name != submeshName) continue;
@@ -1463,6 +1532,7 @@ std::vector<Vertex3D> ComponentRender::getSubmeshRoofPath(Object3D* obj, const s
     auto isPart = [&](const std::string& n) {
         return n == prefix || (n.size() > prefix.size() && n.compare(0, prefix.size(), prefix) == 0 && n[prefix.size()] == '.');
     };
+    mesh->EnsureModelTriangles();
     size_t totalTris = 0;
     std::string partNames;
     for (const auto& md : mesh->getMeshData()) {
@@ -1900,6 +1970,7 @@ void ComponentRender::DrawRenderQueue(std::vector<RenderQueueEntry> &queue)
         while (j < queue.size() && sameBatch(queue[i], queue[j])) ++j;
 
         const auto &first = queue[i];
+        Profiler::setDrawObject(&first.o->getName());
         if (first.instances != nullptr) {
             deferred->renderInstanced(
                 first.texId, first.specTexId, first.vertexBuffer, first.uvBuffer, first.normalBuffer,
@@ -1942,6 +2013,7 @@ void ComponentRender::DrawRenderQueue(std::vector<RenderQueueEntry> &queue)
         }
         i = j;
     }
+    Profiler::setDrawObject(nullptr);
 
     queue.clear();
 }
@@ -2040,8 +2112,10 @@ void ComponentRender::FlushSurfaceMaskQueue()
     glClearBufferfv(GL_COLOR, 0, zero);   // indice 0 = el unico draw buffer activo = gBuffer.surfaceMask
 
     for (auto *o : surfaceMaskQueue) {
+        Profiler::setDrawObject(&o->getName());
         shaders.shaderOGLSurfaceMask->renderMesh(o, o->getSurfaceMask());
     }
+    Profiler::setDrawObject(nullptr);
 
     glDrawBuffers(3, gBufferAttachments);   // estado normal del G-Buffer
     surfaceMaskDirty = !surfaceMaskQueue.empty();
@@ -2064,8 +2138,31 @@ void ComponentRender::FlushObjectShaderQueue()
 // MOUSE_CLICK_SELECT_OBJECT3D suele estar activo permanentemente (hover picking) -- antes esto
 // dibujaba cada submesh al instante, uno por objeto y frame; ahora se encola y se vacía junto al
 // resto en FlushPickingQueue().
+void ComponentRender::UpdatePickingPassNeeded()
+{
+    auto *input = Components::get()->Input();
+    const glm::mat4 &view = Components::get()->Camera()->getGLMMat4ViewMatrix();
+    const int mx = input->getRawMouseX(), my = input->getRawMouseY();
+    const bool mouseMoved  = mx != lastPickingMouseX || my != lastPickingMouseY;
+    const bool buttonHeld  = input->isLeftMouseButtonPressed() || input->isRightMouseButtonPressed();
+    const bool cameraMoved = view != lastPickingView;
+    const uint64_t now = SDL_GetTicks64();
+    ++framesSincePicking;
+    const bool tooOld = framesSincePicking >= PICKING_REFRESH_FRAMES || now - lastPickingTicks >= PICKING_MAX_AGE_MS;
+    pickingPassThisFrame = pickingPassForced || mouseMoved || buttonHeld || cameraMoved || tooOld
+                           || !Config::get()->MOUSE_CLICK_SELECT_OBJECT3D;
+    if (pickingPassThisFrame) {
+        pickingPassForced = false;
+        framesSincePicking = 0;
+        lastPickingTicks = now;
+        lastPickingMouseX = mx; lastPickingMouseY = my;
+        lastPickingView = view;
+    }
+}
+
 void ComponentRender::EnqueuePicking(Mesh3D *o, bool useFeedbackBuffer, GLuint fbo)
 {
+    if (!pickingPassThisFrame) return;
     const double enqueueStart = Profiler::Ticks();
     // Mismo mecanismo que EnqueueOpaque (Fase 1): useFeedbackBuffer==true solo lo pasa
     // Mesh3DAnimation::onUpdate(), señal de "unidad animada" para el picking instanciado con

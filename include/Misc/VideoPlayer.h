@@ -26,6 +26,23 @@
 #include <GL/glew.h>
 #include "../Render/Image.h"
 
+#ifdef __EMSCRIPTEN__
+// Web: sin FFmpeg. El reproductor existe con la misma interfaz pero el vídeo termina nada más empezar,
+// así que las cinemáticas se saltan solas. Alternativa futura: un <video> HTML encima del canvas.
+class VideoPlayer {
+public:
+    explicit VideoPlayer(const std::string &) {}
+    void play(float = 0.0f) {}
+    void start() {}
+    void onUpdate() {}
+    void stop() {}
+    [[nodiscard]] bool isFinished()    const { return true; }
+    [[nodiscard]] Image *getImage()    const { return nullptr; }
+    [[nodiscard]] int getWidth()       const { return 0; }
+    [[nodiscard]] int getHeight()      const { return 0; }
+};
+#else
+
 extern "C" {
 #include <libavformat/avformat.h>
 #include <libavcodec/avcodec.h>
@@ -103,5 +120,6 @@ private:
 
     static constexpr int MAX_QUEUE = 8;
 };
+#endif // __EMSCRIPTEN__
 
 #endif //BRAKEZA3D_VIDEOPLAYER_H

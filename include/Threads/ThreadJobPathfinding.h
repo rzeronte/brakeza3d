@@ -96,6 +96,16 @@ public:
             obj->setLocalScriptVar("pathWaypoints", sol::make_object(lua, encodedPath));
             LOG_MESSAGE("[ThreadJobPathfinding] %s -> path ready", unitName.c_str());
         }
+        // Despertar opcional: un script que espera la ruta a ritmo bajo deja su nombre en "pathWakeScript" y corre en el siguiente
+        // frame en vez de en su proximo tick. De un solo uso: se borra al despertar
+        sol::object wake = obj->getLocalScriptVar("pathWakeScript");
+        if (wake.is<std::string>()) {
+            const auto scriptName = wake.as<std::string>();
+            if (!scriptName.empty()) {
+                obj->setLocalScriptVar("pathWakeScript", sol::make_object(lua, std::string()));
+                obj->setScriptTickRate(0, scriptName);
+            }
+        }
     }
 };
 

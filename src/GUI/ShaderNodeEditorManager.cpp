@@ -8,6 +8,7 @@
  * License: GNU General Public License v3.0 (see LICENSE)
  */
 #include "../../include/GUI/ShaderNodeEditorManager.h"
+#include "../../include/OpenGL/GLSLPlatform.h"
 #include "../../include/Components/Components.h"
 #include "../../include/Render/Image.h"
 #include "../../include/OpenGL/Base/ShaderBaseOpenGL.h"
@@ -996,7 +997,9 @@ void ShaderNodeEditorManager::CompileShader()
 
     auto compileStage = [this](GLenum kind, const char* source, const char* label) -> GLuint {
         GLuint shader = glCreateShader(kind);
-        glShaderSource(shader, 1, &source, nullptr);
+        const std::string platformSource = GLSLPlatform::Adapt(source, kind == GL_VERTEX_SHADER ? GLSLPlatform::Stage::Vertex : GLSLPlatform::Stage::Fragment);
+        const char* platformPtr = platformSource.c_str();
+        glShaderSource(shader, 1, &platformPtr, nullptr);
         glCompileShader(shader);
 
         GLint ok = GL_FALSE;

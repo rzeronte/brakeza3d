@@ -30,6 +30,8 @@
 #include "../../../include/Misc/ToolsJSON.h"
 #include "../../../include/Render/TextWriter.h"
 
+
+
 void UIManager::init(ComponentRender* r, const std::string& dir)
 {
     render = r;
@@ -1282,6 +1284,10 @@ static void appendDataSignature(std::string& out, const UIElementData& d)
              d.w, d.h, d.value, d.maxValue, d.count, d.page, d.scale);
     out += buf;
     if (d.flipX) out += "F|";
+    if (d.rotation != 0.0f) {
+        snprintf(buf, sizeof(buf), "R%g,%g,%g|", d.rotation, d.pivotX, d.pivotY);
+        out += buf;
+    }
     if (d.colorProvided) {
         snprintf(buf, sizeof(buf), "%g,%g,%g,%g|", d.color.r, d.color.g, d.color.b, d.color.a);
         out += buf;
@@ -2080,8 +2086,18 @@ void UIManager::renderImage(const UIElement& el, float x, float y, const UIEleme
     const float tr = data.colorProvided ? data.color.r : 1.0f;
     const float tg = data.colorProvided ? data.color.g : 1.0f;
     const float tb = data.colorProvided ? data.color.b : 1.0f;
-    drawImageCached(path, ix, iy, iw, ih, globalAlpha, data.flipX, tr, tg, tb);
-    if (el.borderWidth > 0.0f) {
+    if (data.rotation != 0.0f) {
+        // data.rotation: giro en grados (horario en pantalla) alrededor de (pivotX, pivotY) de la caja,
+        // p.ej. la aguja de un velocímetro. Sin borde: no tendría sentido en una imagen girada.
+        Image* img = getCachedImage(path);
+        if (img && !img->isLoaded()) bakeMissingImage = true;
+        if (img)
+            render->DrawImage2DRotatedToFB(img, (float)ix, (float)iy, (float)iw, (float)ih, data.rotation,
+                                           data.pivotX, data.pivotY, currentFB, globalAlpha, data.flipX, tr, tg, tb);
+    } else {
+        drawImageCached(path, ix, iy, iw, ih, globalAlpha, data.flipX, tr, tg, tb);
+    }
+    if (el.borderWidth > 0.0f && data.rotation == 0.0f) {
         int bw = (int)el.borderWidth;
         Color bc = applyGA(el.borderColor);
         render->DrawFilledRectToFB(ix,        iy,        iw, bw, bc, currentFB);
@@ -2451,90 +2467,108 @@ void UIManager::flushTooltip(float dt)
 // ---------------------------------------------------------------------------
 // Lua wrapper — converts sol::table → UIWidgetRenderData and calls core
 
+// Lee la tabla de datos de UN elemento con la API C de Lua en UNA pasada (lua_next). Antes eran ~17 busquedas t["clave"] con un sol::object
+// (referencia en el registro de Lua) cada una, por elemento y frame: con la barra inferior, cientos de elementos -> decenas de miles de refs.
+// Mismas reglas de tipo que antes: cada campo solo se acepta con el tipo esperado (texto/ruta/key/tooltip: string; enabled/hidden/flipX: boolean;
+// numericos: number; color: userdata Color; list: tabla de strings).
+static void fillElementDataRaw(lua_State* L, int tableIdx, UIElementData& d)
+{
+    tableIdx = lua_absindex(L, tableIdx);
+    lua_pushnil(L);
+    while (lua_next(L, tableIdx) != 0) {
+        // clave en -2, valor en -1
+        if (lua_type(L, -2) == LUA_TSTRING) {
+            size_t klen = 0;
+            const char* k = lua_tolstring(L, -2, &klen);
+            const int vt = lua_type(L, -1);
+            auto str = [&](std::string& out) { if (vt == LUA_TSTRING) { size_t n = 0; const char* v = lua_tolstring(L, -1, &n); out.assign(v, n); } };
+            auto num = [&](float& out) { if (vt == LUA_TNUMBER) out = static_cast<float>(lua_tonumber(L, -1)); };
+            auto boo = [&](bool& out) { if (vt == LUA_TBOOLEAN) out = lua_toboolean(L, -1) != 0; };
+            switch (klen) {
+                case 1:
+                    if (k[0] == 'w') num(d.w);
+                    else if (k[0] == 'h') num(d.h);
+                    break;
+                case 3:
+                    if (!strcmp(k, "key")) str(d.key);
+                    else if (!strcmp(k, "max")) num(d.maxValue);
+                    break;
+                case 4:
+                    if (!strcmp(k, "text")) str(d.text);
+                    else if (!strcmp(k, "path")) str(d.path);
+                    else if (!strcmp(k, "page")) { if (vt == LUA_TNUMBER) d.page = static_cast<int>(lua_tonumber(L, -1)); }
+                    else if (!strcmp(k, "list")) {
+                        if (vt == LUA_TTABLE) {
+                            const int li = lua_gettop(L);
+                            lua_pushnil(L);
+                            while (lua_next(L, li) != 0) {
+                                if (lua_type(L, -1) == LUA_TSTRING) { size_t n = 0; const char* v = lua_tolstring(L, -1, &n); d.iconList.emplace_back(v, n); }
+                                lua_pop(L, 1);
+                            }
+                        }
+                    }
+                    break;
+                case 5:
+                    if (!strcmp(k, "color")) {
+                        if (vt == LUA_TUSERDATA) { d.color = sol::stack::get<Color>(L, -1); d.colorProvided = true; }
+                    }
+                    else if (!strcmp(k, "value")) num(d.value);
+                    else if (!strcmp(k, "count")) { if (vt == LUA_TNUMBER) d.count = static_cast<int>(lua_tonumber(L, -1)); }
+                    else if (!strcmp(k, "scale")) num(d.scale);
+                    else if (!strcmp(k, "flipX")) boo(d.flipX);
+                    break;
+                case 6:
+                    if (!strcmp(k, "hidden")) boo(d.hidden);
+                    else if (!strcmp(k, "pivotX")) num(d.pivotX);
+                    else if (!strcmp(k, "pivotY")) num(d.pivotY);
+                    break;
+                case 7:
+                    if (!strcmp(k, "enabled")) boo(d.enabled);
+                    else if (!strcmp(k, "pathOff")) str(d.pathOff);
+                    else if (!strcmp(k, "tooltip")) str(d.tooltip);
+                    break;
+                case 8:
+                    if (!strcmp(k, "scrollTo")) num(d.scrollTo);
+                    else if (!strcmp(k, "scrollBy")) num(d.scrollBy);
+                    else if (!strcmp(k, "rotation")) num(d.rotation);
+                    break;
+                default: break;
+            }
+        }
+        lua_pop(L, 1);   // quita el valor, deja la clave para lua_next
+    }
+}
+
 UIElementData UIManager::solTableToElementData(sol::table t)
 {
     UIElementData d;
     d.provided = true;
-
-    sol::object textObj = t["text"];
-    if (textObj.valid() && textObj.get_type() == sol::type::string)
-        d.text = textObj.as<std::string>();
-
-    sol::object colorObj = t["color"];
-    if (colorObj.valid()) { d.color = colorObj.as<Color>(); d.colorProvided = true; }
-
-    sol::object pathObj = t["path"];
-    if (pathObj.valid() && pathObj.get_type() == sol::type::string)
-        d.path = pathObj.as<std::string>();
-
-    sol::object pathOffObj = t["pathOff"];
-    if (pathOffObj.valid() && pathOffObj.get_type() == sol::type::string)
-        d.pathOff = pathOffObj.as<std::string>();
-
-    sol::object enabledObj = t["enabled"];
-    if (enabledObj.valid() && enabledObj.get_type() == sol::type::boolean)
-        d.enabled = enabledObj.as<bool>();
-
-    sol::object hiddenObj = t["hidden"];
-    if (hiddenObj.valid() && hiddenObj.get_type() == sol::type::boolean)
-        d.hidden = hiddenObj.as<bool>();
-
-    sol::object wObj = t["w"];
-    if (wObj.valid()) d.w = wObj.as<float>();
-
-    sol::object hObj = t["h"];
-    if (hObj.valid()) d.h = hObj.as<float>();
-
-    sol::object scaleObj = t["scale"];
-    if (scaleObj.valid() && scaleObj.get_type() == sol::type::number) d.scale = scaleObj.as<float>();
-
-    sol::object flipXObj = t["flipX"];
-    if (flipXObj.valid() && flipXObj.get_type() == sol::type::boolean) d.flipX = flipXObj.as<bool>();
-
-    sol::object valueObj = t["value"];
-    if (valueObj.valid()) d.value = valueObj.as<float>();
-
-    sol::object maxObj = t["max"];
-    if (maxObj.valid()) d.maxValue = maxObj.as<float>();
-
-    sol::object listObj = t["list"];
-    if (listObj.valid() && listObj.get_type() == sol::type::table) {
-        sol::table list = listObj;
-        list.for_each([&](sol::object, sol::object val) {
-            if (val.get_type() == sol::type::string)
-                d.iconList.push_back(val.as<std::string>());
-        });
-    }
-
-    sol::object countObj = t["count"];
-    if (countObj.valid()) d.count = countObj.as<int>();
-
-    sol::object pageObj = t["page"];
-    if (pageObj.valid()) d.page = pageObj.as<int>();
-
-    sol::object scrollToObj = t["scrollTo"];
-    if (scrollToObj.valid() && scrollToObj.get_type() == sol::type::number) d.scrollTo = scrollToObj.as<float>();
-    sol::object scrollByObj = t["scrollBy"];
-    if (scrollByObj.valid() && scrollByObj.get_type() == sol::type::number) d.scrollBy = scrollByObj.as<float>();
-
-    sol::object keyObj = t["key"];
-    if (keyObj.valid() && keyObj.get_type() == sol::type::string)
-        d.key = keyObj.as<std::string>();
-
-    sol::object tooltipObj = t["tooltip"];
-    if (tooltipObj.valid() && tooltipObj.get_type() == sol::type::string)
-        d.tooltip = tooltipObj.as<std::string>();
-
+    lua_State* L = t.lua_state();
+    t.push();
+    fillElementDataRaw(L, -1, d);
+    lua_pop(L, 1);
     return d;
 }
 
 static UIWidgetRenderData solTableToRenderData(sol::table data)
 {
     UIWidgetRenderData renderData;
-    data.for_each([&](sol::object key, sol::object val) {
-        if (key.get_type() == sol::type::string && val.get_type() == sol::type::table)
-            renderData[key.as<std::string>()] = UIManager::solTableToElementData(val.as<sol::table>());
-    });
+    lua_State* L = data.lua_state();
+    data.push();
+    const int ti = lua_gettop(L);
+    lua_pushnil(L);
+    while (lua_next(L, ti) != 0) {
+        if (lua_type(L, -2) == LUA_TSTRING && lua_type(L, -1) == LUA_TTABLE) {
+            size_t n = 0;
+            const char* k = lua_tolstring(L, -2, &n);
+            UIElementData d;
+            d.provided = true;
+            fillElementDataRaw(L, -1, d);
+            renderData[std::string(k, n)] = std::move(d);
+        }
+        lua_pop(L, 1);
+    }
+    lua_pop(L, 1);
     return renderData;
 }
 

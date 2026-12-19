@@ -147,6 +147,7 @@ void Object3DGUI::DrawPropertiesGUI(Object3D *o)
             if (BeginSection("APPEARANCE")) {
                 Float("Alpha", &o->getAlpha(), 0.01f, 0.0f, 1.0f, "%.2f", "Opacity of the whole object (0 = invisible, 1 = opaque).");
                 Check("Selectable", &o->selectable, "Can be picked with the mouse in the viewport.");
+                Check("Pickable", &o->pickable, "Drawn into the mouse picking pass (clicks, hover, submesh clicks). Turn it off for geometry that is never clicked: it saves one draw per frame.");
                 Check("Highlighted", &o->highlighted, "Draw the object with a highlight color.");
                 if (o->highlighted) {
                     float col[4] = {o->highlightColor.r, o->highlightColor.g, o->highlightColor.b, o->highlightColor.a};

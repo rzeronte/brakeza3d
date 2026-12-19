@@ -100,6 +100,7 @@ class Mesh3DAnimation : public Mesh3D
     AnimLODMode animLodMode = AnimLODMode::Auto;
     AnimLODTier animLodTier = AnimLODTier::Disabled;   // último tramo en el que cayó (inspector)
     float animLodPx = 0.0f;                            // último tamaño proyectado (px)
+    int animLodForcedBy = 0;                            // por qué va a pleno ritmo: 0 nada, 1 modo Off, 2 seleccionado, 3 colliders de hueso
     float animLodHz = 0.0f;                            // ritmo efectivo de pose del último tramo (0 = cada frame)
     float nextPoseTime = 0.0f;                         // reloj del motor (getExecutionTime) a partir del cual toca recalcular
     bool poseHeld = false;                             // este frame se ha reutilizado la pose anterior
@@ -107,6 +108,10 @@ class Mesh3DAnimation : public Mesh3D
     unsigned int poseVersion = 0;                      // sube con cada pose calculada
     float lastPoseRunningTime = -1.0f;                 // runningTime con el que se calculó la última pose (clip no cíclico terminado = pose clavada)
     unsigned int bakedVersion = 0;                     // versión de pose que contiene feedbackBuffer (ver NeedsBakedPose)
+    bool poseDeferred = false;                         // la pose de este frame se calcula en paralelo tras el bucle de objetos (ver FlushDeferredPoses)
+    [[nodiscard]] bool CanDeferPose() const;
+    [[nodiscard]] bool HasActiveBoneColliders() const;
+    void EvaluateDeferredPose();
     [[nodiscard]] bool ShouldEvaluatePose();
 
     const aiScene *scene = nullptr;
@@ -153,6 +158,8 @@ class Mesh3DAnimation : public Mesh3D
         const aiNodeAnim*   anim      = nullptr;  // canal de este nodo en la animación actual (nullptr = sin canal)
         const RetargetBone* rb        = nullptr;  // reposo retargeteado (solo animaciones de biblioteca compartida)
         int                 boneIndex = -1;       // hueso del modelo que es este nodo (-1 = no es hueso)
+        bool                useRestLocal = false;
+        aiMatrix4x4         restLocal;
     };
     std::vector<SkelNode> skelNodes;
     std::vector<aiMatrix4x4> skelGlobal;                          // transformación global de cada nodo en este frame
@@ -177,7 +184,9 @@ class Mesh3DAnimation : public Mesh3D
 
     aiMatrix4x4 globalInverseTransform;
 
-    std::vector<std::vector<VertexBoneData>> meshVerticesBoneData;  // mesh[] > vertex[] > VertexBoneData
+    std::vector<std::vector<VertexBoneData>> meshVerticesBoneData;  // mesh[] > vertex[] > VertexBoneData (vacío por mesh si se lee del AnimationData compartido, ver BoneDataOf)
+    bool lazyModelTriangles = false;                                // modelTriangles aún sin crear (instancia de AnimationData compartido)
+    [[nodiscard]] const std::vector<VertexBoneData> &BoneDataOf(int meshID) const;
     std::vector<std::vector<Vertex3D>> meshVertices;                // mesh[] > vertices
 
     std::map<std::string, unsigned int> boneMapping;                // maps a bone's name to its index
@@ -207,14 +216,26 @@ public:
 
     // LOD de animación: ajustes globales (los fija el proyecto, el menú o Lua) y estadísticas del último frame.
     static AnimationLODSettings lodSettings;
+    // Editor: con true (por defecto) el objeto seleccionado sigue el LOD como cualquier otro, para ver en el inspector cómo cambia el ritmo
+    // al alejar la cámara; con false, seleccionarlo lo fuerza a pleno ritmo (útil al editar su animación). Solo sesión, no se guarda.
+    static inline bool lodPreviewSelected = true;
     static AnimationLODFrameStats lodFrameStats;      // el frame que acaba de terminar
     static AnimationLODFrameStats lodFrameStatsCur;   // el que se está recorriendo
     static void LodBeginFrame()                       { lodFrameStats = lodFrameStatsCur; lodFrameStatsCur = {}; }
+    // Poses en paralelo: mientras deferPoses está activo (solo durante el bucle de objetos del G-Buffer), una malla animada que
+    // no necesita su pose antes de dibujarse (sin pose horneada ni colliders de hueso) avanza su reloj, se encola y deja el
+    // cálculo para FlushDeferredPoses(), que reparte todas las poses del frame entre hilos antes de vaciar las colas de dibujo.
+    // Las colas guardan un puntero a las matrices de huesos, no una copia, así que leen la pose ya calculada.
+    static inline bool parallelPoses = true;          // ajuste (Lua AnimationLOD.setParallel)
+    static inline bool deferPoses = false;            // lo activa ComponentRender alrededor del bucle de objetos
+    static inline std::vector<Mesh3DAnimation*> deferredPoses;
+    static void FlushDeferredPoses();
     static void LodSanitizeSettings();                // deja los ajustes en un rango válido (farPx <= fullDetailPx, Hz > 0)
     [[nodiscard]] AnimLODMode getAnimLODMode() const        { return animLodMode; }
     void setAnimLODMode(AnimLODMode m)                      { animLodMode = m; poseForce = true; }
     [[nodiscard]] AnimLODTier getAnimLODTier() const        { return animLodTier; }
     [[nodiscard]] float getAnimLODPixels() const            { return animLodPx; }
+    [[nodiscard]] int getAnimLODForcedBy() const            { return animLodForcedBy; }
     [[nodiscard]] float getAnimLODHz() const                { return animLodHz; }
     [[nodiscard]] bool isPoseHeld() const                   { return poseHeld; }
 
@@ -238,7 +259,8 @@ public:
     void ProcessNodeAnimation(aiNode *node);
     void ProcessMeshAnimation(int i, aiMesh *mesh);
     void ReadNodesFromRoot();
-    void UpdateBonesFinalTransformations(float TimeInSeconds);
+    void UpdateBonesFinalTransformations(float TimeInSeconds, bool perf = true);
+    void UpdateBoneGlmCache();
     void ComputeMeshBoneFinalTransforms();
     void UpdateForBone(Vertex3D &dest, int meshID, int vertexID);
     void LoadMeshBones(int meshId, aiMesh *mesh, std::vector<VertexBoneData> &meshVertexBoneData, bool skipWeights = false);
@@ -256,7 +278,12 @@ public:
     void UpdateOpenGLBones(bool bake = true);
     // ¿Alguien leerá feedbackBuffer este frame? (fase 3 del instancing, 2026-10-10)
     [[nodiscard]] bool NeedsBakedPose() const;
+    // Frames que aún se hornea la pose porque alguien la pinta desde fuera (ComponentRender::drawFillObject: silueta de unidad tapada)
+    mutable int bakeRequestFrames = 0;
+    void requestBakedPose(int frames = 8) { bakeRequestFrames = frames; }
     void UpdateBoundingBox() override;
+    void EnsureModelTriangles() override;
+    void setLazyModelTriangles(bool v) { lazyModelTriangles = v; }
     void setAnimationByName(const std::string& name);
     void setLoop(bool value);
     void createBonesMappingColliders(const std::string &name);
@@ -273,6 +300,8 @@ public:
     GUIType::Sheet getIcon() override                       { return IconObject::MESH_3D_ANIMATION; }
     [[nodiscard]] bool isRemoveAtEndAnimation() const       { return removeOnAnimationEnd; }
     [[nodiscard]] bool isLoop() const                       { return loop; }
+    [[nodiscard]] int getIndexCurrentAnimation() const      { return indexCurrentAnimation; }
+    [[nodiscard]] float getAnimationSpeed() const           { return animation_speed; }
     [[nodiscard]] bool isAnimationEnds() const              { return finished; }
     // Vuelve al primer frame del clip actual aunque ya estuviera sonando (setAnimationByName con el mismo clip no lo reinicia)
     void restartAnimation();

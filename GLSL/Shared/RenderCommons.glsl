@@ -112,7 +112,7 @@ float ShadowCalculationDir(vec3 fragPos, mat4 lightSpaceMatrix, vec3 normal, vec
     float bias = max(0.005 * (1.0 - dot(normal, lightDir)), 0.0005);
 
     float shadow = 0.0;
-    vec2 texelSize = 1.0 / textureSize(dirLightShadowMap, 0);
+    vec2 texelSize = 1.0 / vec2(textureSize(dirLightShadowMap, 0));
     int kernel = pcfKernelSize < 0 ? 0 : pcfKernelSize;
 
     for(int x = -kernel; x <= kernel; ++x) {

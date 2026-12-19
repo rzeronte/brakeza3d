@@ -13,6 +13,9 @@
 #include <algorithm>
 #include <atomic>
 #include <thread>
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+#endif
 #include "../imgui/imgui.h"
 #include "../imgui/backends/imgui_impl_sdl2.h"
 #include "../imgui/backends/imgui_impl_opengl3.h"
@@ -82,6 +85,7 @@ void Brakeza::RegisterComponents() const
     componentsManager->RegisterComponent(new ComponentCollisions(), "Collisions");
     componentsManager->RegisterComponent(new ComponentInput(), "Input");
     componentsManager->RegisterComponent(new ComponentSound(), "Sound");
+    componentsManager->RegisterComponent(new ComponentNetwork(), "Network");   // orden = ComponentID (Components.h)
     componentsManager->RegisterComponent(new ComponentRender(), "Render");
 }
 
@@ -144,88 +148,107 @@ static void DumpObserverState()
 
 void Brakeza::MainLoop()
 {
-    SDL_Event event;
-
     GUI::ShowLoadTime("Time until main loop starts", timer);
 
     BZ_THREAD_NAME("Main");
-    while (!Config::get()->EXIT) {
-        if (cliOptions.exitAfterSeconds > 0.0f && executionTime >= cliOptions.exitAfterSeconds) {
-            LOG_MESSAGE("[Brakeza] --exit-after %.1fs reached, shutting down", cliOptions.exitAfterSeconds);
-            requestExit(2); // 2 = watchdog timeout, distinguishable from a project-driven requestExit()
-            break;
+#ifdef __EMSCRIPTEN__
+    // En el navegador no se puede bloquear el hilo principal: el navegador llama a un paso del bucle
+    // por frame (requestAnimationFrame) y el bucle termina cuando el paso devuelve false
+    emscripten_set_main_loop_arg([](void *arg) {
+        auto *self = static_cast<Brakeza *>(arg);
+        if (!self->MainLoopStep()) {
+            emscripten_cancel_main_loop();
+            self->onEndComponents();
         }
+    }, this, 0, true);
+#else
+    while (MainLoopStep()) {}
+    onEndComponents();
+#endif
+}
 
-        if (Config::get()->OBSERVER_AI_ENABLED) EngineObserver::frameCount++;
+bool Brakeza::MainLoopStep()
+{
+    if (Config::get()->EXIT) return false;
 
-        Profiler::get()->ResetTotalFrameTime();                              // Reset profiler measures
-        ++frameIndex;
+    SDL_Event event;
 
-        // Tramos del bucle fuera de las fases de componente: cada uno con su propia medida
-        // ("Loop_*", visibles en ProfilerLua.snapshot().cpu) para que el tiempo del frame se pueda atribuir
-        auto &loopMeasures = Profiler::get()->getComponentMeasures();
-        Profiler::StartMeasure(loopMeasures, "Loop_FrameRateControl");
-        ControlFrameRate();                                                  // Control framerate based on SDL_Delay
-        Profiler::EndMeasure(loopMeasures, "Loop_FrameRateControl");
-        UpdateTimer();                                                       // Refresh main timer
-        Profiler::StartMeasure(loopMeasures, "Loop_MainThreadCallbacks");
-        PoolImages().processMainThreadCallbacks();                           // Main Thread pool images
-        PoolCompute().processMainThreadCallbacks();                          // Main Thread pool compute
-        Profiler::EndMeasure(loopMeasures, "Loop_MainThreadCallbacks");
-
-        if (Config::get()->OBSERVER_AI_ENABLED) EngineObserver::setPipelineStep("PreUpdate");
-        PreUpdateComponents();                                               // PreUpdate for componentes
-        Profiler::StartMeasure(loopMeasures, "Loop_CaptureInput");
-        CaptureInputEvents(event);                                        // Capture keyboard/mouse status
-        Profiler::EndMeasure(loopMeasures, "Loop_CaptureInput");
-
-        Profiler::StartMeasure(loopMeasures, "Loop_ImGuiFrame");
-        if (Config::get()->ENABLE_IMGUI) {
-            ImGui_ImplOpenGL3_NewFrame();
-            ImGui_ImplSDL2_NewFrame();
-            ImGui::NewFrame();
-            Components::get()->Render()->DrawSelectionRectFill();
-            Brakeza::get()->GUI()->DrawGUI();
-        }
-        Profiler::EndMeasure(loopMeasures, "Loop_ImGuiFrame");
-
-        Profiler::StartMeasure(loopMeasures, "Loop_ClearFramebuffers");
-        Components::get()->Window()->ClearOGLFrameBuffers();                 // Clean video framebuffers
-        Profiler::EndMeasure(loopMeasures, "Loop_ClearFramebuffers");
-
-        if (Config::get()->OBSERVER_AI_ENABLED) EngineObserver::setPipelineStep("OnUpdate+ObjectShaders");
-        OnUpdateComponents();                                                // OnUpdate for componentes
-
-        if (Config::get()->OBSERVER_AI_ENABLED) EngineObserver::setPipelineStep("ShadowPass");
-        Components::get()->Render()->RunShadowPass();                        // Centralised shadow pass (all casters × all lights)
-
-        if (Config::get()->OBSERVER_AI_ENABLED) EngineObserver::setPipelineStep("LightPass");
-        Components::get()->Render()->LightPass();                            // Deferred opaque objects light pass
-
-        if (Config::get()->OBSERVER_AI_ENABLED) EngineObserver::setPipelineStep("PostUpdate");
-        PostUpdateComponents();                                              // PostUpdate for componentes (transparent mainly)
-
-        if (Config::get()->OBSERVER_AI_ENABLED) EngineObserver::setPipelineStep("FlipBuffersToGlobal");
-        Components::get()->Render()->FlipBuffersToGlobal();                  // Buffers compositing
-
-        if (Config::get()->OBSERVER_AI_ENABLED) EngineObserver::setPipelineStep("PostProcessingChain");
-        ComponentRender::PostProcessingShadersChain();                       // Post-pass running for shaders
-
-        if (Config::get()->OBSERVER_AI_ENABLED) EngineObserver::setPipelineStep("FlipToWindow");
-        Profiler::get()->EndTotalFrameTime();                                // End frame time measures
-        Profiler::StartMeasure(loopMeasures, "Loop_FlipToWindow");
-        Components::get()->Window()->FlipGlobalToWindow();                   // Flip to screen (ImGui render + SwapWindow)
-        Profiler::EndMeasure(loopMeasures, "Loop_FlipToWindow");
-
-        if (Config::get()->OBSERVER_AI_ENABLED) EngineObserver::setPipelineStep("idle");
-
-        BZ_FRAME_MARK();                                                     // Tracy: fin de frame
-
-        if (Config::get()->OBSERVER_AI_ENABLED && EngineObserver::frameCount % 60 == 0)
-            DumpObserverState();
+    if (cliOptions.exitAfterSeconds > 0.0f && executionTime >= cliOptions.exitAfterSeconds) {
+        LOG_MESSAGE("[Brakeza] --exit-after %.1fs reached, shutting down", cliOptions.exitAfterSeconds);
+        requestExit(2); // 2 = watchdog timeout, distinguishable from a project-driven requestExit()
+        return false;
     }
 
-    onEndComponents();
+    if (Config::get()->OBSERVER_AI_ENABLED) EngineObserver::frameCount++;
+
+    Profiler::get()->ResetTotalFrameTime();                              // Reset profiler measures
+    ++frameIndex;
+
+    // Tramos del bucle fuera de las fases de componente: cada uno con su propia medida
+    // ("Loop_*", visibles en ProfilerLua.snapshot().cpu) para que el tiempo del frame se pueda atribuir
+    auto &loopMeasures = Profiler::get()->getComponentMeasures();
+    Profiler::StartMeasure(loopMeasures, "Loop_FrameRateControl");
+    ControlFrameRate();                                                  // Control framerate based on SDL_Delay
+    Profiler::EndMeasure(loopMeasures, "Loop_FrameRateControl");
+    UpdateTimer();                                                       // Refresh main timer
+    Profiler::StartMeasure(loopMeasures, "Loop_MainThreadCallbacks");
+    PoolImages().processMainThreadCallbacks();                           // Main Thread pool images
+    PoolCompute().processMainThreadCallbacks();                          // Main Thread pool compute
+    Profiler::EndMeasure(loopMeasures, "Loop_MainThreadCallbacks");
+
+    if (Config::get()->OBSERVER_AI_ENABLED) EngineObserver::setPipelineStep("PreUpdate");
+    PreUpdateComponents();                                               // PreUpdate for componentes
+    Profiler::StartMeasure(loopMeasures, "Loop_CaptureInput");
+    CaptureInputEvents(event);                                        // Capture keyboard/mouse status
+    Profiler::EndMeasure(loopMeasures, "Loop_CaptureInput");
+
+    Profiler::StartMeasure(loopMeasures, "Loop_ImGuiFrame");
+    if (Config::get()->ENABLE_IMGUI) {
+        ImGui_ImplOpenGL3_NewFrame();
+        ImGui_ImplSDL2_NewFrame();
+        ImGui::NewFrame();
+        Components::get()->Render()->DrawSelectionRectFill();
+        Brakeza::get()->GUI()->DrawGUI();
+    }
+    Profiler::EndMeasure(loopMeasures, "Loop_ImGuiFrame");
+
+    Profiler::StartMeasure(loopMeasures, "Loop_ClearFramebuffers");
+    Components::get()->Render()->UpdatePickingPassNeeded();             // picking a demanda (raton/camara/botones)
+    Components::get()->Window()->ClearOGLFrameBuffers();                 // Clean video framebuffers
+    Profiler::EndMeasure(loopMeasures, "Loop_ClearFramebuffers");
+
+    if (Config::get()->OBSERVER_AI_ENABLED) EngineObserver::setPipelineStep("OnUpdate+ObjectShaders");
+    OnUpdateComponents();                                                // OnUpdate for componentes
+
+    if (Config::get()->OBSERVER_AI_ENABLED) EngineObserver::setPipelineStep("ShadowPass");
+    Components::get()->Render()->RunShadowPass();                        // Centralised shadow pass (all casters × all lights)
+
+    if (Config::get()->OBSERVER_AI_ENABLED) EngineObserver::setPipelineStep("LightPass");
+    Components::get()->Render()->LightPass();                            // Deferred opaque objects light pass
+
+    if (Config::get()->OBSERVER_AI_ENABLED) EngineObserver::setPipelineStep("PostUpdate");
+    PostUpdateComponents();                                              // PostUpdate for componentes (transparent mainly)
+
+    if (Config::get()->OBSERVER_AI_ENABLED) EngineObserver::setPipelineStep("FlipBuffersToGlobal");
+    Components::get()->Render()->FlipBuffersToGlobal();                  // Buffers compositing
+
+    if (Config::get()->OBSERVER_AI_ENABLED) EngineObserver::setPipelineStep("PostProcessingChain");
+    ComponentRender::PostProcessingShadersChain();                       // Post-pass running for shaders
+
+    if (Config::get()->OBSERVER_AI_ENABLED) EngineObserver::setPipelineStep("FlipToWindow");
+    Profiler::get()->EndTotalFrameTime();                                // End frame time measures
+    Profiler::StartMeasure(loopMeasures, "Loop_FlipToWindow");
+    Components::get()->Window()->FlipGlobalToWindow();                   // Flip to screen (ImGui render + SwapWindow)
+    Profiler::EndMeasure(loopMeasures, "Loop_FlipToWindow");
+
+    if (Config::get()->OBSERVER_AI_ENABLED) EngineObserver::setPipelineStep("idle");
+
+    BZ_FRAME_MARK();                                                     // Tracy: fin de frame
+
+    if (Config::get()->OBSERVER_AI_ENABLED && EngineObserver::frameCount % 60 == 0)
+        DumpObserverState();
+
+    return true;
 }
 
 void Brakeza::CaptureInputEvents(SDL_Event &e) const
@@ -243,12 +266,38 @@ void Brakeza::CaptureInputEvents(SDL_Event &e) const
     }
     imguiWasEnabled = imguiEnabled;
 
+    // Clic mas corto que un frame con el picking a demanda (ComponentRender::UpdatePickingPassNeeded): si la pulsacion y
+    // la suelta llegan en el mismo frame y el frame anterior no dibujo el pase de picking, la suelta leeria una imagen de
+    // picking de hasta PICKING_MAX_AGE_MS atras. Se aplaza esa suelta (y lo que venga detras de ella, para no desordenar)
+    // al frame siguiente: la pulsacion de este frame fuerza el pase, y la suelta lee entonces la imagen del frame anterior,
+    // como cualquier clic normal. Para el juego es un clic un frame mas largo.
+    static std::vector<std::pair<SDL_Event, bool>> heldMouseEvents;   // evento, va tambien a ImGui
+    std::vector<std::pair<SDL_Event, bool>> replay;
+    replay.swap(heldMouseEvents);
+    auto *render = Components::get()->Render();
+    const bool pickingImageStale = render != nullptr && Config::get()->MOUSE_CLICK_SELECT_OBJECT3D && !render->isPickingPassThisFrame();
+    uint32_t buttonsDownThisFrame = 0;
+    auto shouldHold = [&](const SDL_Event &ev) -> bool {
+        if (!heldMouseEvents.empty())
+            return ev.type == SDL_MOUSEBUTTONDOWN || ev.type == SDL_MOUSEBUTTONUP || ev.type == SDL_MOUSEMOTION;
+        if (ev.type == SDL_MOUSEBUTTONDOWN && ev.button.button < 32) buttonsDownThisFrame |= 1u << ev.button.button;
+        return ev.type == SDL_MOUSEBUTTONUP && pickingImageStale && ev.button.button < 32
+               && (buttonsDownThisFrame & (1u << ev.button.button)) != 0;
+    };
+    const bool imguiOn = imguiEnabled;
+    auto dispatchMouse = [&](SDL_Event &ev, bool toImGui) {
+        if (shouldHold(ev)) { heldMouseEvents.emplace_back(ev, toImGui); return; }
+        onUpdateSDLPollEventComponents(&ev);
+        if (toImGui && imguiOn) ImGui_ImplSDL2_ProcessEvent(&ev);
+    };
+    for (auto &[ev, toImGui] : replay) { onUpdateSDLPollEventComponents(&ev); if (toImGui && imguiOn) ImGui_ImplSDL2_ProcessEvent(&ev); }
+
     // Entrada virtual (jugador automatico): sus eventos entran por el mismo camino que los de SDL y los reales de ratón y teclado se descartan
     auto *input = Components::get()->Input();
     const bool virtualInput = input != nullptr && input->isVirtualMode();
     if (virtualInput) {
         input->mergeRealCameraKeys();   // modo "mirar": WASD/QE/ZC/flechas reales mueven la camara (no-op si no esta activo)
-        for (auto &ve : input->takeVirtualEvents()) onUpdateSDLPollEventComponents(&ve);
+        for (auto &ve : input->takeVirtualEvents()) dispatchMouse(ve, false);
     }
 
     while (SDL_PollEvent(&e)) {
@@ -263,13 +312,15 @@ void Brakeza::CaptureInputEvents(SDL_Event &e) const
             }
         }
         Components::get()->Window()->CheckForResizeOpenGLWindow(e);
-        onUpdateSDLPollEventComponents(&e);
-        if (imguiEnabled) ImGui_ImplSDL2_ProcessEvent(&e);
+        dispatchMouse(e, true);
     }
 }
 
 void Brakeza::ControlFrameRate() const
 {
+#ifdef __EMSCRIPTEN__
+    return;     // en el navegador marca el ritmo requestAnimationFrame; SDL_Delay bloquearia la pestana
+#endif
     if (!Config::get()->LIMIT_FRAMERATE) return;
 
     const float frameDelay = 1000.0f / static_cast<float>(Config::get()->FRAMERATE);
@@ -374,6 +425,25 @@ void Brakeza::onEndComponents() const
     exit(exitCode);
 }
 
+bool Brakeza::setCliParam(const std::string &key, const std::string &value)
+{
+    cliOptions.rawParams[key] = value;
+    auto &params = Config::get()->cliParams;
+    auto it = params.find(key);
+    if (it == params.end()) {
+        LOG_WARNING("[Brakeza] setCliParam: '%s' is not declared in the project's cli_params", key.c_str());
+        return false;
+    }
+    auto &v = it->second;
+    switch (v.type) {
+        case Config::CliParamValue::Type::Bool:   v.b = !value.empty() && value != "false" && value != "0"; break;
+        case Config::CliParamValue::Type::Number: v.n = std::atof(value.c_str()); break;
+        default:                                  v.s = value; break;
+    }
+    LOG_MESSAGE("[Brakeza] cli param '%s' = '%s'", key.c_str(), value.c_str());
+    return true;
+}
+
 void Brakeza::AutoLoadProjectOrContinue() const
 {
     if (cliOptions.autoload) {
@@ -433,6 +503,18 @@ Object3D *Brakeza::getObjectByName(const std::string &label) const
     return nullptr;
 }
 
+void Brakeza::renameObject(Object3D *obj, const std::string &name)
+{
+    if (obj == nullptr || obj->getName() == name) return;
+    std::unique_lock lock(objectsMutex);
+    if (objectsById.find(obj->getId()) != objectsById.end()) {
+        auto it = objectsByName.find(obj->getName());
+        if (it != objectsByName.end() && it->second == obj) objectsByName.erase(it);
+        objectsByName[name] = obj;
+    }
+    obj->setName(name);
+}
+
 void Brakeza::removeObjectFromIndex(Object3D *obj)
 {
     auto it = objectsByName.find(obj->getName());
@@ -486,6 +568,9 @@ bool Brakeza::ReadArgs(int argc, char **argv)
         ("no-profiler", "Disable all profiler time measurements (frame, components, loop sections, scripts, GPU) for the lowest overhead")
         ("no-vsync", "Start with V-Sync off (A/B tests of the buffer-swap wait; the menu toggle still works)")
         ("no-frame-limit", "Start without the frame-rate limiter (SDL_Delay), for performance measurements")
+        ("net-lag", "Network conditioner: added round-trip latency in ms (testing)", cxxopts::value<float>())
+        ("net-jitter", "Network conditioner: random latency variation in ms (testing)", cxxopts::value<float>())
+        ("net-loss", "Network conditioner: packet loss percentage 0-100 (testing)", cxxopts::value<float>())
         ("h,help", "Help")
     ;
 
@@ -529,6 +614,9 @@ bool Brakeza::ReadArgs(int argc, char **argv)
     }
 
     cliOptions.exitAfterSeconds = result.count("exit-after") ? result["exit-after"].as<float>() : 0.0f;
+    cliOptions.netLagMs    = result.count("net-lag")    ? std::max(0.0f, result["net-lag"].as<float>()) : 0.0f;
+    cliOptions.netJitterMs = result.count("net-jitter") ? std::max(0.0f, result["net-jitter"].as<float>()) : 0.0f;
+    cliOptions.netLossPct  = result.count("net-loss")   ? std::min(100.0f, std::max(0.0f, result["net-loss"].as<float>())) : 0.0f;
 
     cliOptions.rawParams.clear();
     if (result.count("set")) {

@@ -12,6 +12,8 @@ public:
     int value = 0;
 };
 
+BZ_PLUGIN_INFO("Counter", "1.0", "Brakeza3D", "Example plugin: a C++ counter class usable from Lua");
+
 BZ_PLUGIN(lua)
 {
     lua.new_usertype<Counter>(

@@ -23,6 +23,7 @@ namespace {
     // Entrada local de agrupación para drawCastersInstanced -- el shadow pass es un pase de solo
     // profundidad (sin textura/alpha/drawOffset), así que no reutiliza RenderQueueEntry.
     struct ShadowQueueEntry {
+        const Object3D* o = nullptr;   // solo para el desglose de draw calls por objeto del profiler
         GLuint vertexBuffer = 0;
         GLuint uvBuffer = 0;
         GLuint normalBuffer = 0;
@@ -245,6 +246,7 @@ void ShaderOGLShadowPass::drawCastersInstanced(
             }
             if (!Frustum::isAABBVisibleInVP(&worldAabb, lightVP)) continue;
             ShadowQueueEntry entry;
+            entry.o = mesh;
             entry.vertexBuffer = merged->buffer;
             entry.vertexCount = merged->vertexCount;
             entry.model = model;
@@ -260,6 +262,7 @@ void ShaderOGLShadowPass::drawCastersInstanced(
             const auto& m = meshData[j];
 
             ShadowQueueEntry entry;
+            entry.o = mesh;
             entry.uvBuffer = m.uvBuffer;
             entry.vertexCount = static_cast<int>(m.vertices.size());
             entry.model = model;
@@ -329,6 +332,7 @@ void ShaderOGLShadowPass::drawCastersInstanced(
         while (j < queue.size() && sameBatch(queue[i], queue[j])) ++j;
 
         const auto& first = queue[i];
+        if (first.o != nullptr) Profiler::setDrawObject(&first.o->getName());
         if (first.isSkinned) {
             // Siempre instanciado, también con un solo elemento (gl_InstanceID = 0), igual que el
             // G-Buffer (ComponentRender::DrawRenderQueue).
@@ -396,6 +400,7 @@ void ShaderOGLShadowPass::drawCastersInstanced(
         }
         i = j;
     }
+    Profiler::setDrawObject(nullptr);
 }
 
 void ShaderOGLShadowPass::renderSceneDirectionalLight(

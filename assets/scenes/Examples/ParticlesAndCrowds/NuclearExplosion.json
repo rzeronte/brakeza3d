@@ -1,0 +1,1589 @@
+{
+	"ads": {
+		"direction": {
+			"x": -0.35,
+			"y": -0.55,
+			"z": -0.75
+		},
+		"diffuse": {
+			"x": 0.6,
+			"y": 0.58,
+			"z": 0.55
+		},
+		"specular": {
+			"x": 0,
+			"y": 0,
+			"z": 0
+		},
+		"ambient": {
+			"x": 0.3,
+			"y": 0.31,
+			"z": 0.34
+		}
+	},
+	"objects": [
+		{
+			"name": "Ground",
+			"scale": 600,
+			"alpha": 1,
+			"enabled": true,
+			"selectable": true,
+			"position": {
+				"x": 0,
+				"y": -300,
+				"z": 0
+			},
+			"rotation": {
+				"x": 0,
+				"y": 0,
+				"z": 0
+			},
+			"renderSettings": {
+				"blend": false,
+				"culling": true,
+				"depthTest": true,
+				"writeDepth": true,
+				"shadowMap": true,
+				"frustumCulling": true,
+				"blend_function_src": 1,
+				"blend_function_dst": 1
+			},
+			"isCollisionsEnabled": false,
+			"scripts": [],
+			"model": "../assets/models/basic/cube.fbx",
+			"enableLights": true,
+			"renderDefaultPipeline": true,
+			"frustumCullSubmeshes": false,
+			"shaders": [],
+			"type": 2
+		},
+		{
+			"name": "Building_01",
+			"scale": 3.1,
+			"alpha": 1,
+			"enabled": true,
+			"selectable": true,
+			"position": {
+				"x": -1.66,
+				"y": 1.55,
+				"z": 39.17
+			},
+			"rotation": {
+				"x": 0,
+				"y": 9,
+				"z": 0
+			},
+			"renderSettings": {
+				"blend": false,
+				"culling": true,
+				"depthTest": true,
+				"writeDepth": true,
+				"shadowMap": true,
+				"frustumCulling": true,
+				"blend_function_src": 1,
+				"blend_function_dst": 1
+			},
+			"isCollisionsEnabled": false,
+			"scripts": [],
+			"model": "../assets/models/basic/cube.fbx",
+			"enableLights": true,
+			"renderDefaultPipeline": true,
+			"frustumCullSubmeshes": false,
+			"shaders": [],
+			"type": 2
+		},
+		{
+			"name": "Building_02",
+			"scale": 2.88,
+			"alpha": 1,
+			"enabled": true,
+			"selectable": true,
+			"position": {
+				"x": 25.07,
+				"y": 1.44,
+				"z": 29.44
+			},
+			"rotation": {
+				"x": 0,
+				"y": 64,
+				"z": 0
+			},
+			"renderSettings": {
+				"blend": false,
+				"culling": true,
+				"depthTest": true,
+				"writeDepth": true,
+				"shadowMap": true,
+				"frustumCulling": true,
+				"blend_function_src": 1,
+				"blend_function_dst": 1
+			},
+			"isCollisionsEnabled": false,
+			"scripts": [],
+			"model": "../assets/models/basic/cube.fbx",
+			"enableLights": true,
+			"renderDefaultPipeline": true,
+			"frustumCullSubmeshes": false,
+			"shaders": [],
+			"type": 2
+		},
+		{
+			"name": "Building_03",
+			"scale": 2.84,
+			"alpha": 1,
+			"enabled": true,
+			"selectable": true,
+			"position": {
+				"x": 34.64,
+				"y": 1.42,
+				"z": 13.94
+			},
+			"rotation": {
+				"x": 0,
+				"y": 30,
+				"z": 0
+			},
+			"renderSettings": {
+				"blend": false,
+				"culling": true,
+				"depthTest": true,
+				"writeDepth": true,
+				"shadowMap": true,
+				"frustumCulling": true,
+				"blend_function_src": 1,
+				"blend_function_dst": 1
+			},
+			"isCollisionsEnabled": false,
+			"scripts": [],
+			"model": "../assets/models/basic/cube.fbx",
+			"enableLights": true,
+			"renderDefaultPipeline": true,
+			"frustumCullSubmeshes": false,
+			"shaders": [],
+			"type": 2
+		},
+		{
+			"name": "Building_04",
+			"scale": 4.2,
+			"alpha": 1,
+			"enabled": true,
+			"selectable": true,
+			"position": {
+				"x": 39.67,
+				"y": 2.1,
+				"z": -8.7
+			},
+			"rotation": {
+				"x": 0,
+				"y": 15,
+				"z": 0
+			},
+			"renderSettings": {
+				"blend": false,
+				"culling": true,
+				"depthTest": true,
+				"writeDepth": true,
+				"shadowMap": true,
+				"frustumCulling": true,
+				"blend_function_src": 1,
+				"blend_function_dst": 1
+			},
+			"isCollisionsEnabled": false,
+			"scripts": [],
+			"model": "../assets/models/basic/cube.fbx",
+			"enableLights": true,
+			"renderDefaultPipeline": true,
+			"frustumCullSubmeshes": false,
+			"shaders": [],
+			"type": 2
+		},
+		{
+			"name": "Building_05",
+			"scale": 5.02,
+			"alpha": 1,
+			"enabled": true,
+			"selectable": true,
+			"position": {
+				"x": 19.24,
+				"y": 2.51,
+				"z": -33.54
+			},
+			"rotation": {
+				"x": 0,
+				"y": 7,
+				"z": 0
+			},
+			"renderSettings": {
+				"blend": false,
+				"culling": true,
+				"depthTest": true,
+				"writeDepth": true,
+				"shadowMap": true,
+				"frustumCulling": true,
+				"blend_function_src": 1,
+				"blend_function_dst": 1
+			},
+			"isCollisionsEnabled": false,
+			"scripts": [],
+			"model": "../assets/models/basic/cube.fbx",
+			"enableLights": true,
+			"renderDefaultPipeline": true,
+			"frustumCullSubmeshes": false,
+			"shaders": [],
+			"type": 2
+		},
+		{
+			"name": "Building_06",
+			"scale": 4.09,
+			"alpha": 1,
+			"enabled": true,
+			"selectable": true,
+			"position": {
+				"x": -0.77,
+				"y": 2.04,
+				"z": -41.8
+			},
+			"rotation": {
+				"x": 0,
+				"y": 5,
+				"z": 0
+			},
+			"renderSettings": {
+				"blend": false,
+				"culling": true,
+				"depthTest": true,
+				"writeDepth": true,
+				"shadowMap": true,
+				"frustumCulling": true,
+				"blend_function_src": 1,
+				"blend_function_dst": 1
+			},
+			"isCollisionsEnabled": false,
+			"scripts": [],
+			"model": "../assets/models/basic/cube.fbx",
+			"enableLights": true,
+			"renderDefaultPipeline": true,
+			"frustumCullSubmeshes": false,
+			"shaders": [],
+			"type": 2
+		},
+		{
+			"name": "Building_07",
+			"scale": 3.03,
+			"alpha": 1,
+			"enabled": true,
+			"selectable": true,
+			"position": {
+				"x": -22.36,
+				"y": 1.52,
+				"z": -29.92
+			},
+			"rotation": {
+				"x": 0,
+				"y": 69,
+				"z": 0
+			},
+			"renderSettings": {
+				"blend": false,
+				"culling": true,
+				"depthTest": true,
+				"writeDepth": true,
+				"shadowMap": true,
+				"frustumCulling": true,
+				"blend_function_src": 1,
+				"blend_function_dst": 1
+			},
+			"isCollisionsEnabled": false,
+			"scripts": [],
+			"model": "../assets/models/basic/cube.fbx",
+			"enableLights": true,
+			"renderDefaultPipeline": true,
+			"frustumCullSubmeshes": false,
+			"shaders": [],
+			"type": 2
+		},
+		{
+			"name": "Building_08",
+			"scale": 3.73,
+			"alpha": 1,
+			"enabled": true,
+			"selectable": true,
+			"position": {
+				"x": -37.24,
+				"y": 1.87,
+				"z": -16.0
+			},
+			"rotation": {
+				"x": 0,
+				"y": 23,
+				"z": 0
+			},
+			"renderSettings": {
+				"blend": false,
+				"culling": true,
+				"depthTest": true,
+				"writeDepth": true,
+				"shadowMap": true,
+				"frustumCulling": true,
+				"blend_function_src": 1,
+				"blend_function_dst": 1
+			},
+			"isCollisionsEnabled": false,
+			"scripts": [],
+			"model": "../assets/models/basic/cube.fbx",
+			"enableLights": true,
+			"renderDefaultPipeline": true,
+			"frustumCullSubmeshes": false,
+			"shaders": [],
+			"type": 2
+		},
+		{
+			"name": "Building_09",
+			"scale": 4.78,
+			"alpha": 1,
+			"enabled": true,
+			"selectable": true,
+			"position": {
+				"x": -34.66,
+				"y": 2.39,
+				"z": 7.71
+			},
+			"rotation": {
+				"x": 0,
+				"y": 12,
+				"z": 0
+			},
+			"renderSettings": {
+				"blend": false,
+				"culling": true,
+				"depthTest": true,
+				"writeDepth": true,
+				"shadowMap": true,
+				"frustumCulling": true,
+				"blend_function_src": 1,
+				"blend_function_dst": 1
+			},
+			"isCollisionsEnabled": false,
+			"scripts": [],
+			"model": "../assets/models/basic/cube.fbx",
+			"enableLights": true,
+			"renderDefaultPipeline": true,
+			"frustumCullSubmeshes": false,
+			"shaders": [],
+			"type": 2
+		},
+		{
+			"name": "Building_10",
+			"scale": 2.75,
+			"alpha": 1,
+			"enabled": true,
+			"selectable": true,
+			"position": {
+				"x": -19.94,
+				"y": 1.38,
+				"z": 28.12
+			},
+			"rotation": {
+				"x": 0,
+				"y": 26,
+				"z": 0
+			},
+			"renderSettings": {
+				"blend": false,
+				"culling": true,
+				"depthTest": true,
+				"writeDepth": true,
+				"shadowMap": true,
+				"frustumCulling": true,
+				"blend_function_src": 1,
+				"blend_function_dst": 1
+			},
+			"isCollisionsEnabled": false,
+			"scripts": [],
+			"model": "../assets/models/basic/cube.fbx",
+			"enableLights": true,
+			"renderDefaultPipeline": true,
+			"frustumCullSubmeshes": false,
+			"shaders": [],
+			"type": 2
+		},
+		{
+			"name": "Building_11",
+			"scale": 4.63,
+			"alpha": 1,
+			"enabled": true,
+			"selectable": true,
+			"position": {
+				"x": -0.05,
+				"y": 2.31,
+				"z": 60.22
+			},
+			"rotation": {
+				"x": 0,
+				"y": 59,
+				"z": 0
+			},
+			"renderSettings": {
+				"blend": false,
+				"culling": true,
+				"depthTest": true,
+				"writeDepth": true,
+				"shadowMap": true,
+				"frustumCulling": true,
+				"blend_function_src": 1,
+				"blend_function_dst": 1
+			},
+			"isCollisionsEnabled": false,
+			"scripts": [],
+			"model": "../assets/models/basic/cube.fbx",
+			"enableLights": true,
+			"renderDefaultPipeline": true,
+			"frustumCullSubmeshes": false,
+			"shaders": [],
+			"type": 2
+		},
+		{
+			"name": "Building_12",
+			"scale": 4.31,
+			"alpha": 1,
+			"enabled": true,
+			"selectable": true,
+			"position": {
+				"x": 25.51,
+				"y": 2.16,
+				"z": 50.3
+			},
+			"rotation": {
+				"x": 0,
+				"y": 23,
+				"z": 0
+			},
+			"renderSettings": {
+				"blend": false,
+				"culling": true,
+				"depthTest": true,
+				"writeDepth": true,
+				"shadowMap": true,
+				"frustumCulling": true,
+				"blend_function_src": 1,
+				"blend_function_dst": 1
+			},
+			"isCollisionsEnabled": false,
+			"scripts": [],
+			"model": "../assets/models/basic/cube.fbx",
+			"enableLights": true,
+			"renderDefaultPipeline": true,
+			"frustumCullSubmeshes": false,
+			"shaders": [],
+			"type": 2
+		},
+		{
+			"name": "Building_13",
+			"scale": 3.48,
+			"alpha": 1,
+			"enabled": true,
+			"selectable": true,
+			"position": {
+				"x": 47.5,
+				"y": 1.74,
+				"z": 34.3
+			},
+			"rotation": {
+				"x": 0,
+				"y": 67,
+				"z": 0
+			},
+			"renderSettings": {
+				"blend": false,
+				"culling": true,
+				"depthTest": true,
+				"writeDepth": true,
+				"shadowMap": true,
+				"frustumCulling": true,
+				"blend_function_src": 1,
+				"blend_function_dst": 1
+			},
+			"isCollisionsEnabled": false,
+			"scripts": [],
+			"model": "../assets/models/basic/cube.fbx",
+			"enableLights": true,
+			"renderDefaultPipeline": true,
+			"frustumCullSubmeshes": false,
+			"shaders": [],
+			"type": 2
+		},
+		{
+			"name": "Building_14",
+			"scale": 3.87,
+			"alpha": 1,
+			"enabled": true,
+			"selectable": true,
+			"position": {
+				"x": 56.13,
+				"y": 1.94,
+				"z": 12.88
+			},
+			"rotation": {
+				"x": 0,
+				"y": 77,
+				"z": 0
+			},
+			"renderSettings": {
+				"blend": false,
+				"culling": true,
+				"depthTest": true,
+				"writeDepth": true,
+				"shadowMap": true,
+				"frustumCulling": true,
+				"blend_function_src": 1,
+				"blend_function_dst": 1
+			},
+			"isCollisionsEnabled": false,
+			"scripts": [],
+			"model": "../assets/models/basic/cube.fbx",
+			"enableLights": true,
+			"renderDefaultPipeline": true,
+			"frustumCullSubmeshes": false,
+			"shaders": [],
+			"type": 2
+		},
+		{
+			"name": "Building_15",
+			"scale": 2.97,
+			"alpha": 1,
+			"enabled": true,
+			"selectable": true,
+			"position": {
+				"x": 54.07,
+				"y": 1.49,
+				"z": -19.1
+			},
+			"rotation": {
+				"x": 0,
+				"y": 43,
+				"z": 0
+			},
+			"renderSettings": {
+				"blend": false,
+				"culling": true,
+				"depthTest": true,
+				"writeDepth": true,
+				"shadowMap": true,
+				"frustumCulling": true,
+				"blend_function_src": 1,
+				"blend_function_dst": 1
+			},
+			"isCollisionsEnabled": false,
+			"scripts": [],
+			"model": "../assets/models/basic/cube.fbx",
+			"enableLights": true,
+			"renderDefaultPipeline": true,
+			"frustumCullSubmeshes": false,
+			"shaders": [],
+			"type": 2
+		},
+		{
+			"name": "Building_16",
+			"scale": 4.46,
+			"alpha": 1,
+			"enabled": true,
+			"selectable": true,
+			"position": {
+				"x": 45.14,
+				"y": 2.23,
+				"z": -30.2
+			},
+			"rotation": {
+				"x": 0,
+				"y": 85,
+				"z": 0
+			},
+			"renderSettings": {
+				"blend": false,
+				"culling": true,
+				"depthTest": true,
+				"writeDepth": true,
+				"shadowMap": true,
+				"frustumCulling": true,
+				"blend_function_src": 1,
+				"blend_function_dst": 1
+			},
+			"isCollisionsEnabled": false,
+			"scripts": [],
+			"model": "../assets/models/basic/cube.fbx",
+			"enableLights": true,
+			"renderDefaultPipeline": true,
+			"frustumCullSubmeshes": false,
+			"shaders": [],
+			"type": 2
+		},
+		{
+			"name": "Building_17",
+			"scale": 4.73,
+			"alpha": 1,
+			"enabled": true,
+			"selectable": true,
+			"position": {
+				"x": 31.53,
+				"y": 2.37,
+				"z": -51.41
+			},
+			"rotation": {
+				"x": 0,
+				"y": 40,
+				"z": 0
+			},
+			"renderSettings": {
+				"blend": false,
+				"culling": true,
+				"depthTest": true,
+				"writeDepth": true,
+				"shadowMap": true,
+				"frustumCulling": true,
+				"blend_function_src": 1,
+				"blend_function_dst": 1
+			},
+			"isCollisionsEnabled": false,
+			"scripts": [],
+			"model": "../assets/models/basic/cube.fbx",
+			"enableLights": true,
+			"renderDefaultPipeline": true,
+			"frustumCullSubmeshes": false,
+			"shaders": [],
+			"type": 2
+		},
+		{
+			"name": "Building_18",
+			"scale": 3.9,
+			"alpha": 1,
+			"enabled": true,
+			"selectable": true,
+			"position": {
+				"x": 2.22,
+				"y": 1.95,
+				"z": -57.93
+			},
+			"rotation": {
+				"x": 0,
+				"y": 58,
+				"z": 0
+			},
+			"renderSettings": {
+				"blend": false,
+				"culling": true,
+				"depthTest": true,
+				"writeDepth": true,
+				"shadowMap": true,
+				"frustumCulling": true,
+				"blend_function_src": 1,
+				"blend_function_dst": 1
+			},
+			"isCollisionsEnabled": false,
+			"scripts": [],
+			"model": "../assets/models/basic/cube.fbx",
+			"enableLights": true,
+			"renderDefaultPipeline": true,
+			"frustumCullSubmeshes": false,
+			"shaders": [],
+			"type": 2
+		},
+		{
+			"name": "Building_19",
+			"scale": 2.87,
+			"alpha": 1,
+			"enabled": true,
+			"selectable": true,
+			"position": {
+				"x": -19.01,
+				"y": 1.44,
+				"z": -52.84
+			},
+			"rotation": {
+				"x": 0,
+				"y": 89,
+				"z": 0
+			},
+			"renderSettings": {
+				"blend": false,
+				"culling": true,
+				"depthTest": true,
+				"writeDepth": true,
+				"shadowMap": true,
+				"frustumCulling": true,
+				"blend_function_src": 1,
+				"blend_function_dst": 1
+			},
+			"isCollisionsEnabled": false,
+			"scripts": [],
+			"model": "../assets/models/basic/cube.fbx",
+			"enableLights": true,
+			"renderDefaultPipeline": true,
+			"frustumCullSubmeshes": false,
+			"shaders": [],
+			"type": 2
+		},
+		{
+			"name": "Building_20",
+			"scale": 2.74,
+			"alpha": 1,
+			"enabled": true,
+			"selectable": true,
+			"position": {
+				"x": -48.03,
+				"y": 1.37,
+				"z": -35.3
+			},
+			"rotation": {
+				"x": 0,
+				"y": 82,
+				"z": 0
+			},
+			"renderSettings": {
+				"blend": false,
+				"culling": true,
+				"depthTest": true,
+				"writeDepth": true,
+				"shadowMap": true,
+				"frustumCulling": true,
+				"blend_function_src": 1,
+				"blend_function_dst": 1
+			},
+			"isCollisionsEnabled": false,
+			"scripts": [],
+			"model": "../assets/models/basic/cube.fbx",
+			"enableLights": true,
+			"renderDefaultPipeline": true,
+			"frustumCullSubmeshes": false,
+			"shaders": [],
+			"type": 2
+		},
+		{
+			"name": "Building_21",
+			"scale": 5.22,
+			"alpha": 1,
+			"enabled": true,
+			"selectable": true,
+			"position": {
+				"x": -56.35,
+				"y": 2.61,
+				"z": -11.76
+			},
+			"rotation": {
+				"x": 0,
+				"y": 49,
+				"z": 0
+			},
+			"renderSettings": {
+				"blend": false,
+				"culling": true,
+				"depthTest": true,
+				"writeDepth": true,
+				"shadowMap": true,
+				"frustumCulling": true,
+				"blend_function_src": 1,
+				"blend_function_dst": 1
+			},
+			"isCollisionsEnabled": false,
+			"scripts": [],
+			"model": "../assets/models/basic/cube.fbx",
+			"enableLights": true,
+			"renderDefaultPipeline": true,
+			"frustumCullSubmeshes": false,
+			"shaders": [],
+			"type": 2
+		},
+		{
+			"name": "Building_22",
+			"scale": 3.89,
+			"alpha": 1,
+			"enabled": true,
+			"selectable": true,
+			"position": {
+				"x": -58.45,
+				"y": 1.94,
+				"z": 19.2
+			},
+			"rotation": {
+				"x": 0,
+				"y": 45,
+				"z": 0
+			},
+			"renderSettings": {
+				"blend": false,
+				"culling": true,
+				"depthTest": true,
+				"writeDepth": true,
+				"shadowMap": true,
+				"frustumCulling": true,
+				"blend_function_src": 1,
+				"blend_function_dst": 1
+			},
+			"isCollisionsEnabled": false,
+			"scripts": [],
+			"model": "../assets/models/basic/cube.fbx",
+			"enableLights": true,
+			"renderDefaultPipeline": true,
+			"frustumCullSubmeshes": false,
+			"shaders": [],
+			"type": 2
+		},
+		{
+			"name": "Building_23",
+			"scale": 2.97,
+			"alpha": 1,
+			"enabled": true,
+			"selectable": true,
+			"position": {
+				"x": -45.16,
+				"y": 1.48,
+				"z": 30.47
+			},
+			"rotation": {
+				"x": 0,
+				"y": 36,
+				"z": 0
+			},
+			"renderSettings": {
+				"blend": false,
+				"culling": true,
+				"depthTest": true,
+				"writeDepth": true,
+				"shadowMap": true,
+				"frustumCulling": true,
+				"blend_function_src": 1,
+				"blend_function_dst": 1
+			},
+			"isCollisionsEnabled": false,
+			"scripts": [],
+			"model": "../assets/models/basic/cube.fbx",
+			"enableLights": true,
+			"renderDefaultPipeline": true,
+			"frustumCullSubmeshes": false,
+			"shaders": [],
+			"type": 2
+		},
+		{
+			"name": "Building_24",
+			"scale": 3.49,
+			"alpha": 1,
+			"enabled": true,
+			"selectable": true,
+			"position": {
+				"x": -29.26,
+				"y": 1.75,
+				"z": 49.06
+			},
+			"rotation": {
+				"x": 0,
+				"y": 63,
+				"z": 0
+			},
+			"renderSettings": {
+				"blend": false,
+				"culling": true,
+				"depthTest": true,
+				"writeDepth": true,
+				"shadowMap": true,
+				"frustumCulling": true,
+				"blend_function_src": 1,
+				"blend_function_dst": 1
+			},
+			"isCollisionsEnabled": false,
+			"scripts": [],
+			"model": "../assets/models/basic/cube.fbx",
+			"enableLights": true,
+			"renderDefaultPipeline": true,
+			"frustumCullSubmeshes": false,
+			"shaders": [],
+			"type": 2
+		},
+		{
+			"name": "Building_25",
+			"scale": 4.3,
+			"alpha": 1,
+			"enabled": true,
+			"selectable": true,
+			"position": {
+				"x": -8.08,
+				"y": 2.15,
+				"z": 79.99
+			},
+			"rotation": {
+				"x": 0,
+				"y": 17,
+				"z": 0
+			},
+			"renderSettings": {
+				"blend": false,
+				"culling": true,
+				"depthTest": true,
+				"writeDepth": true,
+				"shadowMap": true,
+				"frustumCulling": true,
+				"blend_function_src": 1,
+				"blend_function_dst": 1
+			},
+			"isCollisionsEnabled": false,
+			"scripts": [],
+			"model": "../assets/models/basic/cube.fbx",
+			"enableLights": true,
+			"renderDefaultPipeline": true,
+			"frustumCullSubmeshes": false,
+			"shaders": [],
+			"type": 2
+		},
+		{
+			"name": "Building_26",
+			"scale": 5.96,
+			"alpha": 1,
+			"enabled": true,
+			"selectable": true,
+			"position": {
+				"x": 32.3,
+				"y": 2.98,
+				"z": 71.25
+			},
+			"rotation": {
+				"x": 0,
+				"y": 53,
+				"z": 0
+			},
+			"renderSettings": {
+				"blend": false,
+				"culling": true,
+				"depthTest": true,
+				"writeDepth": true,
+				"shadowMap": true,
+				"frustumCulling": true,
+				"blend_function_src": 1,
+				"blend_function_dst": 1
+			},
+			"isCollisionsEnabled": false,
+			"scripts": [],
+			"model": "../assets/models/basic/cube.fbx",
+			"enableLights": true,
+			"renderDefaultPipeline": true,
+			"frustumCullSubmeshes": false,
+			"shaders": [],
+			"type": 2
+		},
+		{
+			"name": "Building_27",
+			"scale": 5.23,
+			"alpha": 1,
+			"enabled": true,
+			"selectable": true,
+			"position": {
+				"x": 57.52,
+				"y": 2.62,
+				"z": 54.22
+			},
+			"rotation": {
+				"x": 0,
+				"y": 29,
+				"z": 0
+			},
+			"renderSettings": {
+				"blend": false,
+				"culling": true,
+				"depthTest": true,
+				"writeDepth": true,
+				"shadowMap": true,
+				"frustumCulling": true,
+				"blend_function_src": 1,
+				"blend_function_dst": 1
+			},
+			"isCollisionsEnabled": false,
+			"scripts": [],
+			"model": "../assets/models/basic/cube.fbx",
+			"enableLights": true,
+			"renderDefaultPipeline": true,
+			"frustumCullSubmeshes": false,
+			"shaders": [],
+			"type": 2
+		},
+		{
+			"name": "Building_28",
+			"scale": 3.2,
+			"alpha": 1,
+			"enabled": true,
+			"selectable": true,
+			"position": {
+				"x": 63.93,
+				"y": 1.6,
+				"z": 44.43
+			},
+			"rotation": {
+				"x": 0,
+				"y": 29,
+				"z": 0
+			},
+			"renderSettings": {
+				"blend": false,
+				"culling": true,
+				"depthTest": true,
+				"writeDepth": true,
+				"shadowMap": true,
+				"frustumCulling": true,
+				"blend_function_src": 1,
+				"blend_function_dst": 1
+			},
+			"isCollisionsEnabled": false,
+			"scripts": [],
+			"model": "../assets/models/basic/cube.fbx",
+			"enableLights": true,
+			"renderDefaultPipeline": true,
+			"frustumCullSubmeshes": false,
+			"shaders": [],
+			"type": 2
+		},
+		{
+			"name": "Building_29",
+			"scale": 5.82,
+			"alpha": 1,
+			"enabled": true,
+			"selectable": true,
+			"position": {
+				"x": 74.19,
+				"y": 2.91,
+				"z": 22.27
+			},
+			"rotation": {
+				"x": 0,
+				"y": 36,
+				"z": 0
+			},
+			"renderSettings": {
+				"blend": false,
+				"culling": true,
+				"depthTest": true,
+				"writeDepth": true,
+				"shadowMap": true,
+				"frustumCulling": true,
+				"blend_function_src": 1,
+				"blend_function_dst": 1
+			},
+			"isCollisionsEnabled": false,
+			"scripts": [],
+			"model": "../assets/models/basic/cube.fbx",
+			"enableLights": true,
+			"renderDefaultPipeline": true,
+			"frustumCullSubmeshes": false,
+			"shaders": [],
+			"type": 2
+		},
+		{
+			"name": "Building_30",
+			"scale": 4.18,
+			"alpha": 1,
+			"enabled": true,
+			"selectable": true,
+			"position": {
+				"x": 78.83,
+				"y": 2.09,
+				"z": -4.38
+			},
+			"rotation": {
+				"x": 0,
+				"y": 72,
+				"z": 0
+			},
+			"renderSettings": {
+				"blend": false,
+				"culling": true,
+				"depthTest": true,
+				"writeDepth": true,
+				"shadowMap": true,
+				"frustumCulling": true,
+				"blend_function_src": 1,
+				"blend_function_dst": 1
+			},
+			"isCollisionsEnabled": false,
+			"scripts": [],
+			"model": "../assets/models/basic/cube.fbx",
+			"enableLights": true,
+			"renderDefaultPipeline": true,
+			"frustumCullSubmeshes": false,
+			"shaders": [],
+			"type": 2
+		},
+		{
+			"name": "Building_31",
+			"scale": 3.0,
+			"alpha": 1,
+			"enabled": true,
+			"selectable": true,
+			"position": {
+				"x": 73.51,
+				"y": 1.5,
+				"z": -38.27
+			},
+			"rotation": {
+				"x": 0,
+				"y": 79,
+				"z": 0
+			},
+			"renderSettings": {
+				"blend": false,
+				"culling": true,
+				"depthTest": true,
+				"writeDepth": true,
+				"shadowMap": true,
+				"frustumCulling": true,
+				"blend_function_src": 1,
+				"blend_function_dst": 1
+			},
+			"isCollisionsEnabled": false,
+			"scripts": [],
+			"model": "../assets/models/basic/cube.fbx",
+			"enableLights": true,
+			"renderDefaultPipeline": true,
+			"frustumCullSubmeshes": false,
+			"shaders": [],
+			"type": 2
+		},
+		{
+			"name": "Building_32",
+			"scale": 5.46,
+			"alpha": 1,
+			"enabled": true,
+			"selectable": true,
+			"position": {
+				"x": 48.9,
+				"y": 2.73,
+				"z": -62.88
+			},
+			"rotation": {
+				"x": 0,
+				"y": 87,
+				"z": 0
+			},
+			"renderSettings": {
+				"blend": false,
+				"culling": true,
+				"depthTest": true,
+				"writeDepth": true,
+				"shadowMap": true,
+				"frustumCulling": true,
+				"blend_function_src": 1,
+				"blend_function_dst": 1
+			},
+			"isCollisionsEnabled": false,
+			"scripts": [],
+			"model": "../assets/models/basic/cube.fbx",
+			"enableLights": true,
+			"renderDefaultPipeline": true,
+			"frustumCullSubmeshes": false,
+			"shaders": [],
+			"type": 2
+		},
+		{
+			"name": "Building_33",
+			"scale": 4.07,
+			"alpha": 1,
+			"enabled": true,
+			"selectable": true,
+			"position": {
+				"x": 21.7,
+				"y": 2.03,
+				"z": -76.16
+			},
+			"rotation": {
+				"x": 0,
+				"y": 13,
+				"z": 0
+			},
+			"renderSettings": {
+				"blend": false,
+				"culling": true,
+				"depthTest": true,
+				"writeDepth": true,
+				"shadowMap": true,
+				"frustumCulling": true,
+				"blend_function_src": 1,
+				"blend_function_dst": 1
+			},
+			"isCollisionsEnabled": false,
+			"scripts": [],
+			"model": "../assets/models/basic/cube.fbx",
+			"enableLights": true,
+			"renderDefaultPipeline": true,
+			"frustumCullSubmeshes": false,
+			"shaders": [],
+			"type": 2
+		},
+		{
+			"name": "Building_34",
+			"scale": 4.1,
+			"alpha": 1,
+			"enabled": true,
+			"selectable": true,
+			"position": {
+				"x": 0.34,
+				"y": 2.05,
+				"z": -77.52
+			},
+			"rotation": {
+				"x": 0,
+				"y": 26,
+				"z": 0
+			},
+			"renderSettings": {
+				"blend": false,
+				"culling": true,
+				"depthTest": true,
+				"writeDepth": true,
+				"shadowMap": true,
+				"frustumCulling": true,
+				"blend_function_src": 1,
+				"blend_function_dst": 1
+			},
+			"isCollisionsEnabled": false,
+			"scripts": [],
+			"model": "../assets/models/basic/cube.fbx",
+			"enableLights": true,
+			"renderDefaultPipeline": true,
+			"frustumCullSubmeshes": false,
+			"shaders": [],
+			"type": 2
+		},
+		{
+			"name": "Building_35",
+			"scale": 2.94,
+			"alpha": 1,
+			"enabled": true,
+			"selectable": true,
+			"position": {
+				"x": -26.55,
+				"y": 1.47,
+				"z": -76.32
+			},
+			"rotation": {
+				"x": 0,
+				"y": 13,
+				"z": 0
+			},
+			"renderSettings": {
+				"blend": false,
+				"culling": true,
+				"depthTest": true,
+				"writeDepth": true,
+				"shadowMap": true,
+				"frustumCulling": true,
+				"blend_function_src": 1,
+				"blend_function_dst": 1
+			},
+			"isCollisionsEnabled": false,
+			"scripts": [],
+			"model": "../assets/models/basic/cube.fbx",
+			"enableLights": true,
+			"renderDefaultPipeline": true,
+			"frustumCullSubmeshes": false,
+			"shaders": [],
+			"type": 2
+		},
+		{
+			"name": "Building_36",
+			"scale": 3.11,
+			"alpha": 1,
+			"enabled": true,
+			"selectable": true,
+			"position": {
+				"x": -41.98,
+				"y": 1.55,
+				"z": -64.33
+			},
+			"rotation": {
+				"x": 0,
+				"y": 46,
+				"z": 0
+			},
+			"renderSettings": {
+				"blend": false,
+				"culling": true,
+				"depthTest": true,
+				"writeDepth": true,
+				"shadowMap": true,
+				"frustumCulling": true,
+				"blend_function_src": 1,
+				"blend_function_dst": 1
+			},
+			"isCollisionsEnabled": false,
+			"scripts": [],
+			"model": "../assets/models/basic/cube.fbx",
+			"enableLights": true,
+			"renderDefaultPipeline": true,
+			"frustumCullSubmeshes": false,
+			"shaders": [],
+			"type": 2
+		},
+		{
+			"name": "Building_37",
+			"scale": 2.78,
+			"alpha": 1,
+			"enabled": true,
+			"selectable": true,
+			"position": {
+				"x": -68.29,
+				"y": 1.39,
+				"z": -36.98
+			},
+			"rotation": {
+				"x": 0,
+				"y": 48,
+				"z": 0
+			},
+			"renderSettings": {
+				"blend": false,
+				"culling": true,
+				"depthTest": true,
+				"writeDepth": true,
+				"shadowMap": true,
+				"frustumCulling": true,
+				"blend_function_src": 1,
+				"blend_function_dst": 1
+			},
+			"isCollisionsEnabled": false,
+			"scripts": [],
+			"model": "../assets/models/basic/cube.fbx",
+			"enableLights": true,
+			"renderDefaultPipeline": true,
+			"frustumCullSubmeshes": false,
+			"shaders": [],
+			"type": 2
+		},
+		{
+			"name": "Building_38",
+			"scale": 3.51,
+			"alpha": 1,
+			"enabled": true,
+			"selectable": true,
+			"position": {
+				"x": -76.15,
+				"y": 1.75,
+				"z": -20.17
+			},
+			"rotation": {
+				"x": 0,
+				"y": 46,
+				"z": 0
+			},
+			"renderSettings": {
+				"blend": false,
+				"culling": true,
+				"depthTest": true,
+				"writeDepth": true,
+				"shadowMap": true,
+				"frustumCulling": true,
+				"blend_function_src": 1,
+				"blend_function_dst": 1
+			},
+			"isCollisionsEnabled": false,
+			"scripts": [],
+			"model": "../assets/models/basic/cube.fbx",
+			"enableLights": true,
+			"renderDefaultPipeline": true,
+			"frustumCullSubmeshes": false,
+			"shaders": [],
+			"type": 2
+		},
+		{
+			"name": "Building_39",
+			"scale": 2.96,
+			"alpha": 1,
+			"enabled": true,
+			"selectable": true,
+			"position": {
+				"x": -78.78,
+				"y": 1.48,
+				"z": 13.39
+			},
+			"rotation": {
+				"x": 0,
+				"y": 59,
+				"z": 0
+			},
+			"renderSettings": {
+				"blend": false,
+				"culling": true,
+				"depthTest": true,
+				"writeDepth": true,
+				"shadowMap": true,
+				"frustumCulling": true,
+				"blend_function_src": 1,
+				"blend_function_dst": 1
+			},
+			"isCollisionsEnabled": false,
+			"scripts": [],
+			"model": "../assets/models/basic/cube.fbx",
+			"enableLights": true,
+			"renderDefaultPipeline": true,
+			"frustumCullSubmeshes": false,
+			"shaders": [],
+			"type": 2
+		},
+		{
+			"name": "Building_40",
+			"scale": 3.75,
+			"alpha": 1,
+			"enabled": true,
+			"selectable": true,
+			"position": {
+				"x": -67.0,
+				"y": 1.87,
+				"z": 38.26
+			},
+			"rotation": {
+				"x": 0,
+				"y": 43,
+				"z": 0
+			},
+			"renderSettings": {
+				"blend": false,
+				"culling": true,
+				"depthTest": true,
+				"writeDepth": true,
+				"shadowMap": true,
+				"frustumCulling": true,
+				"blend_function_src": 1,
+				"blend_function_dst": 1
+			},
+			"isCollisionsEnabled": false,
+			"scripts": [],
+			"model": "../assets/models/basic/cube.fbx",
+			"enableLights": true,
+			"renderDefaultPipeline": true,
+			"frustumCullSubmeshes": false,
+			"shaders": [],
+			"type": 2
+		},
+		{
+			"name": "Building_41",
+			"scale": 4.41,
+			"alpha": 1,
+			"enabled": true,
+			"selectable": true,
+			"position": {
+				"x": -48.72,
+				"y": 2.21,
+				"z": 65.38
+			},
+			"rotation": {
+				"x": 0,
+				"y": 66,
+				"z": 0
+			},
+			"renderSettings": {
+				"blend": false,
+				"culling": true,
+				"depthTest": true,
+				"writeDepth": true,
+				"shadowMap": true,
+				"frustumCulling": true,
+				"blend_function_src": 1,
+				"blend_function_dst": 1
+			},
+			"isCollisionsEnabled": false,
+			"scripts": [],
+			"model": "../assets/models/basic/cube.fbx",
+			"enableLights": true,
+			"renderDefaultPipeline": true,
+			"frustumCullSubmeshes": false,
+			"shaders": [],
+			"type": 2
+		},
+		{
+			"name": "Building_42",
+			"scale": 6.3,
+			"alpha": 1,
+			"enabled": true,
+			"selectable": true,
+			"position": {
+				"x": -35.87,
+				"y": 3.15,
+				"z": 71.76
+			},
+			"rotation": {
+				"x": 0,
+				"y": 18,
+				"z": 0
+			},
+			"renderSettings": {
+				"blend": false,
+				"culling": true,
+				"depthTest": true,
+				"writeDepth": true,
+				"shadowMap": true,
+				"frustumCulling": true,
+				"blend_function_src": 1,
+				"blend_function_dst": 1
+			},
+			"isCollisionsEnabled": false,
+			"scripts": [],
+			"model": "../assets/models/basic/cube.fbx",
+			"enableLights": true,
+			"renderDefaultPipeline": true,
+			"frustumCullSubmeshes": false,
+			"shaders": [],
+			"type": 2
+		}
+	],
+	"shaders": [],
+	"scripts": [
+		{
+			"codeFile": "../assets/scripts/Examples/ParticlesAndCrowds/NuclearExplosion.lua",
+			"typesFile": "../assets/scripts/Examples/ParticlesAndCrowds/NuclearExplosion.json",
+			"name": "NuclearExplosion",
+			"type": "Global",
+			"types": [
+				{
+					"name": "nukeScale",
+					"type": "float",
+					"value": 1.0
+				},
+				{
+					"name": "autoDetonate",
+					"type": "int",
+					"value": 1
+				},
+				{
+					"name": "autoInterval",
+					"type": "float",
+					"value": 20.0
+				},
+				{
+					"name": "cameraDistance",
+					"type": "float",
+					"value": 52.0
+				},
+				{
+					"name": "keyboard",
+					"type": "int",
+					"value": 1
+				},
+				{
+					"name": "exclusive",
+					"type": "int",
+					"value": 0
+				},
+				{
+					"name": "startVariant",
+					"type": "int",
+					"value": 1
+				}
+			]
+		}
+	],
+	"camera": {
+		"position": {
+			"x": 0,
+			"y": 6,
+			"z": 95
+		},
+		"rotation": {
+			"x": 0,
+			"y": 0,
+			"z": 0
+		}
+	}
+}

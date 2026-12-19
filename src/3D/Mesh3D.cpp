@@ -373,8 +373,8 @@ void Mesh3D::AssimpInitMaterials(const aiScene *pScene, std::vector<MaterialEntr
 
         if (hasDiffuse) LOG_MESSAGE("[Mesh3D] Loading '%s' as texture for mesh: %s", diffusePath.c_str(), getName().c_str());
 
-        modelTextures.push_back(imageCache.getOrLoad(hasDiffuse ? diffusePath : chessPath));
-        modelSpecularTextures.push_back(imageCache.getOrLoad(hasSpecular ? specularPath : chessPath));
+        modelTextures.push_back(imageCache.getOrLoadMaterial(hasDiffuse ? diffusePath : chessPath));
+        modelSpecularTextures.push_back(imageCache.getOrLoadMaterial(hasSpecular ? specularPath : chessPath));
     }
 
     sharedTextures = true;
@@ -607,7 +607,7 @@ void Mesh3D::onUpdate()
         Drawable::drawGrid3D(grid);
     }
 
-    if (Config::get()->MOUSE_CLICK_SELECT_OBJECT3D && !instanced) {   // con instancias no hay picking (el draw de picking es de una sola copia)
+    if (Config::get()->MOUSE_CLICK_SELECT_OBJECT3D && !instanced && isPickable()) {   // con instancias no hay picking (el draw de picking es de una sola copia)
         // Fase 4b: encolado igual que el G-Buffer (EnqueueOpaque más arriba) -- se dibuja todo
         // junto en FlushPickingQueue(), agrupando instancias del mismo modelo en una sola
         // llamada instanciada en vez de un draw por objeto cada frame.
@@ -861,6 +861,7 @@ void Mesh3D::makeGhostBody(btDiscreteDynamicsWorld *world, int collisionGroup, i
     auto *convexHullShape = new btConvexHullShape();
 
     UpdateBoundingBox();
+    EnsureModelTriangles();
     for (auto &m: meshes) {
         for (auto & modelTriangle : m.modelTriangles) {
             btVector3 a, b, c;
@@ -998,6 +999,7 @@ void Mesh3D::BuildGrid3D(int sizeX, int sizeY, int sizeZ)
 void Mesh3D::FillGrid3DFromGeometry()
 {
     grid->Reset(grid->getNumberCubesX(), grid->getNumberCubesY(), grid->getNumberCubesZ());
+    EnsureModelTriangles();
     for (auto &m: meshes) {
         grid->doTestForNonEmptyGeometry(m.modelTriangles);
     }
@@ -1141,6 +1143,7 @@ void Mesh3D::UpdateBoundingBox()
 
 btBvhTriangleMeshShape *Mesh3D::getTriangleMeshFromMesh3D(btVector3 inertia) const
 {
+    const_cast<Mesh3D*>(this)->EnsureModelTriangles();
     auto *triangleMesh = new btTriangleMesh();
     Vertex3D sv = getScaleV();
 
@@ -1165,6 +1168,7 @@ btConvexHullShape *Mesh3D::getConvexHullShapeFromMesh(btVector3 inertia)
 {
     LOG_MESSAGE("[Mesh3D] Creating btConvexHullShape for object '%s' | Nº meshes: %d", getName().c_str(), (int) meshes.size());
     auto *convexHull = new btConvexHullShape();
+    EnsureModelTriangles();
     for (auto &m: meshes) {
         for (auto &modelTriangle: m.modelTriangles) {
             btVector3 a = modelTriangle->A.toBullet();

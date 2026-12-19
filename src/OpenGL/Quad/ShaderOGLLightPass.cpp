@@ -9,6 +9,7 @@
  */
 
 #include "../../../include/OpenGL/Quad/ShaderOGLLightPass.h"
+#include "../../../include/OpenGL/GLSLPlatform.h"
 #include "../../../include/Components/Components.h"
 #include "../../../include/Brakeza.h"
 #include <glm/gtc/type_ptr.hpp>
@@ -68,7 +69,12 @@ void ShaderOGLLightPass::PrepareMainThread()
 
     glGenBuffers(1, &bufferSpotLightsMatricesUBO);
     glBindBuffer(GL_UNIFORM_BUFFER, bufferSpotLightsMatricesUBO);
+#ifdef __EMSCRIPTEN__
+    // El bloque del shader declara NR_SPOT_LIGHTS matrices; WebGL2 exige que el buffer cubra el bloque entero
+    glBufferData(GL_UNIFORM_BUFFER, std::max(MAX_SHADOW_CASTERS, GLSLPlatform::WEB_MAX_LIGHTS) * sizeof(glm::mat4), nullptr, GL_DYNAMIC_DRAW);
+#else
     glBufferData(GL_UNIFORM_BUFFER, MAX_SHADOW_CASTERS * sizeof(glm::mat4), nullptr, GL_DYNAMIC_DRAW);
+#endif
     glBindBufferBase(GL_UNIFORM_BUFFER, 2, bufferSpotLightsMatricesUBO);
     glBindBuffer(GL_UNIFORM_BUFFER, 0);
     spotMatricesBufferReady = true;

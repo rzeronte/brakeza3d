@@ -382,6 +382,7 @@ void GUIAddonMenu::MenuVideo()
     if (ImGui::BeginMenu("LOD")) {
         Mesh3DAnimationDrawerGUI::DrawAnimationLODSettings(kMenuLabelW, kMenuValueW);
         Mesh3DGUI::DrawGeometryLODSettings(kMenuLabelW, kMenuValueW);
+        Mesh3DGUI::DrawCrowdLODSettings(kMenuLabelW, kMenuValueW);
         ImGui::EndMenu();
     }
 

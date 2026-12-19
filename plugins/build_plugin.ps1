@@ -33,7 +33,7 @@ $tcInclude = $null
 if ($Gxx -ne "g++") { $tcInclude = Join-Path (Split-Path -Parent (Split-Path -Parent $Gxx)) "include" }
 
 $flags = @("-std=c++17", "-shared", "-O2", "-w", "-Wa,-mbig-obj", "-DSOL_LUAJIT=1",
-           "-I$root", "-I$root/imgui", "-I$root/include/GUI/imgui-node-editor-master", "-I$root/third_party/luajit/include", "-I$root/third_party/luajit/include/lua5.2")
+           "-I$root", "-I$root/imgui", "-I$root/include/GUI/imgui-node-editor-master", "-I$root/third_party/luajit/include", "-I$root/third_party/luajit/include/lua5.2", "-I$root/third_party/miniaudio")
 if ($tcInclude) { $flags += @("-I$tcInclude/assimp", "-I$tcInclude/bullet", "-I$tcInclude/SDL2") }
 Write-Host "[plugin] $Gxx -> $dll"
 & $Gxx @flags $src $implib -o $dll

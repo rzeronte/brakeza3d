@@ -8,6 +8,7 @@
  * License: GNU General Public License v3.0 (see LICENSE)
  */
 #include "../../include/LUA/BrakezaLuaBridge.h"
+#include "../../include/Render/Grid3D.h"
 
 // Obj.*: acceso a objetos POR ID NUMERICO, como lua_CFunction crudas (sin sol, sin crear userdata).
 // Para los bucles calientes de las IAs (cientos de unidades por frame): el id se resuelve en el motor, asi que no
@@ -76,6 +77,7 @@ void LUAIntegrationTables(sol::state &lua)
     lua["ProfilerLua"]["setEnabled"] = [](bool v) { Profiler::get()->setEnabled(v); };
     lua["ProfilerLua"]["setGpuTiming"] = [](bool v) { Profiler::get()->setGpuTimingEnabled(v); };
     lua["ProfilerLua"]["setScriptDetail"] = [](bool v) { Profiler::get()->setScriptDetailEnabled(v); };
+    lua["ProfilerLua"]["setTrackLuaAlloc"] = [](bool v) { Profiler::setTrackLuaAlloc(v); };   // snapshot().scriptsKB = KB de Lua por script
     // Cuenta las llamadas glDraw* del frame (snapshot().drawCalls = las del frame anterior)
     lua["ProfilerLua"]["setCountDrawCalls"] = [](bool v) { Profiler::get()->setCountDrawCalls(v); };
     // Draw calls del último frame por "etapa | sitio" (requiere setCountDrawCalls(true))
@@ -83,6 +85,14 @@ void LUAIntegrationTables(sol::state &lua)
         sol::state_view lv(st);
         sol::table out = lv.create_table();
         for (const auto& [k, v] : Profiler::get()->getLastDrawCallsBySource()) out[k] = v;
+        return out;
+    };
+    // Lo mismo por objeto: "etapa | sitio | objeto" (requiere setCountDrawCalls(true) y setCountDrawCallsByObject(true))
+    lua["ProfilerLua"]["setCountDrawCallsByObject"] = [](bool v) { Profiler::countDrawCallsByObject = v; };
+    lua["ProfilerLua"]["drawCallsByObject"] = [](sol::this_state st) -> sol::table {
+        sol::state_view lv(st);
+        sol::table out = lv.create_table();
+        for (const auto& [k, v] : Profiler::lastDrawCallsByObject) out[k] = v;
         return out;
     };
     // Reloj de alta resolución (segundos, steady_clock) para cronometrar secciones de un script:
@@ -97,7 +107,7 @@ void LUAIntegrationTables(sol::state &lua)
     lua["ProfilerLua"]["zoneEnd"]   = [](const std::string &name) { Profiler::ZoneEnd(name); };
     // Para SectionTimer.lua: tracyConnected() para saber si hay visor; zoneBeginAnon() abre la zona y zoneEndNamed(name) la nombra y cierra
     lua["ProfilerLua"]["tracyConnected"] = []() -> bool { return Profiler::TracyConnected(); };
-    lua["ProfilerLua"]["zoneBeginAnon"]  = []() { Profiler::ZoneBeginAnon(); };
+    lua["ProfilerLua"]["zoneBeginAnon"]  = [](sol::optional<std::string> name) { Profiler::ZoneBeginAnon(name ? *name : std::string()); };
     lua["ProfilerLua"]["zoneEndNamed"]   = [](const std::string &name) { Profiler::ZoneEndNamed(name); };
     lua["ProfilerLua"]["snapshot"] = [](sol::this_state st) -> sol::table {
         sol::state_view lua(st);
@@ -107,16 +117,19 @@ void LUAIntegrationTables(sol::state &lua)
         sol::table gpu = lua.create_table();
         for (auto& [name, m] : Profiler::get()->getGpuMeasures()) gpu[name] = m.lastGpuMs;
         sol::table scripts = lua.create_table();   // "[G] Nombre_update", "[O] objeto/script_update"...
+        sol::table scriptsKB = lua.create_table();   // lo mismo, en KB de Lua asignados en esa llamada (solo con setTrackLuaAlloc)
         // Las claves de objetos ya eliminados conservan su ultimo diffTime en el mapa: sin este filtro el consumidor las sumaba
         // en cada frame (62 nubes de humo muertas daban "9 ms" de RTSSmokeZone cuando su coste real era ~0,5 ms; 2026-12-11).
         const double nowT = Profiler::Ticks();
         for (auto& [name, m] : Profiler::get()->getScriptMeasures()) {
             if (nowT - m.endTime > 0.5) continue;
             scripts[name] = m.diffTime;
+            scriptsKB[name] = m.luaKB;
         }
         out["cpu"] = cpu;
         out["gpu"] = gpu;
         out["scripts"] = scripts;
+        out["scriptsKB"] = scriptsKB;
         out["drawCalls"] = Profiler::get()->getLastDrawCalls();
         return out;
     };
@@ -184,6 +197,7 @@ void LUAIntegrationTables(sol::state &lua)
     //                    autoMovingPriority=, autoStillPriority=,
     //                    avoidEnabled=, avoidHorizon=, avoidStrength=, avoidRange=, avoidMargin=, avoidSmooth=, avoidMinSpeed= }
     //   Crowd.getAvoidance(obj) -> x, z   -- evasión predictiva (u/s) para sumar a la velocidad deseada antes de integrar
+    //   Crowd.setGroup(obj, g)   Crowd.getAlignment(obj) -> x, z   -- alineación con los vecinos del mismo grupo (configure: alignWeight=, alignRange=)
     //   Crowd.setWalkable(function(x, z) return bool end)  -- o nil: revierte/desliza correcciones a sitios prohibidos
     //   Crowd.stats() -> { agents, pairs, moved, reverted, maxPush, stepMs, avoiding, fleeing, hazards }
     // Geometría de puestos (listas planas { x1, z1, x2, z2, ... }, índices 1-based en assign):
@@ -229,6 +243,7 @@ void LUAIntegrationTables(sol::state &lua)
         lua["Crowd"]["remove"] = [](Object3D *obj) {
             if (!Brakeza::get()->isValidObjectPointer(obj)) return;
             Brakeza::get()->getCrowd().remove(obj);
+            Brakeza::get()->getUnitSim().remove(obj);   // (--set unitSimGPU) el agente que sale de la multitud sale tambien de la GPU
         };
         lua["Crowd"]["setPriority"] = [](Object3D *obj, int p) {
             if (!Brakeza::get()->isValidObjectPointer(obj)) return;
@@ -272,11 +287,22 @@ void LUAIntegrationTables(sol::state &lua)
             if (auto v = t.get<sol::optional<float>>("hazardConflictHorizon"))  c.hazardConflictHorizon = *v;
             if (auto v = t.get<sol::optional<float>>("hazardConflictMinSpeed")) c.hazardConflictMinSpeed = *v;
             if (auto v = t.get<sol::optional<float>>("hazardConflictMargin"))   c.hazardConflictMargin = *v;
+            if (auto v = t.get<sol::optional<float>>("alignWeight"))        c.alignWeight = *v;
+            if (auto v = t.get<sol::optional<float>>("alignRange"))         c.alignRange = *v;
         };
         // Vector de evasión predictiva del último step (u/s): x, z. (0, 0) si el objeto no es agente.
         lua["Crowd"]["getAvoidance"] = [](Object3D *obj) -> std::tuple<float, float> {
             float x = 0.0f, z = 0.0f;
             if (Brakeza::get()->isValidObjectPointer(obj)) Brakeza::get()->getCrowd().getAvoidance(obj, x, z);
+            return { x, z };
+        };
+        lua["Crowd"]["setGroup"] = [](Object3D *obj, double group) {
+            if (!Brakeza::get()->isValidObjectPointer(obj)) return;
+            Brakeza::get()->getCrowd().setGroup(obj, (uint32_t) group);
+        };
+        lua["Crowd"]["getAlignment"] = [](Object3D *obj) -> std::tuple<float, float> {
+            float x = 0.0f, z = 0.0f;
+            if (Brakeza::get()->isValidObjectPointer(obj)) Brakeza::get()->getCrowd().getAlignment(obj, x, z);
             return { x, z };
         };
         lua["Crowd"]["setWalkable"] = [](sol::object fn) {
@@ -297,6 +323,138 @@ void LUAIntegrationTables(sol::state &lua)
             sol::table t = lv.create_table();
             t["agents"] = s.agents; t["pairs"] = s.pairs; t["moved"] = s.moved;
             t["reverted"] = s.reverted; t["maxPush"] = s.maxPush; t["stepMs"] = s.stepMs; t["avoiding"] = s.avoiding; t["fleeing"] = s.fleeing; t["hazards"] = s.hazards; t["conflicts"] = s.conflicts;
+            return t;
+        };
+        // ── UnitSim: movimiento de masas en compute shaders (ver UnitSimGPU.h) ─────────────────────────────
+        //   UnitSim.enabled() -> bool          UnitSim.setEnabled(b)
+        //   UnitSim.add(obj, radio)            UnitSim.remove(obj)   UnitSim.has(obj)   UnitSim.setRadius(obj, r)
+        //   UnitSim.moveTo(obj, tx, tz [, fgx, fgz, useField, maxSpeed, arriveR, accel, decel])  -- la GPU la lleva; (fgx, fgz) = meta del campo de flujo
+        //   UnitSim.setSpeed(obj, s)           UnitSim.release(obj)  -- vuelve a la CPU (la GPU solo la separa)
+        //   UnitSim.driving(obj) -> bool       UnitSim.teleport(obj)
+        //   UnitSim.setWake(obj, script)       -- ese script se despierta (ritmo 0) cuando la GPU avisa de llegada o atasco
+        //   UnitSim.state(obj) -> vx, vz, rumbo (grados), llegada (bool), atascos, clip (0/1/2), tiempo del clip  (nil si no es agente)
+        //   UnitSim.setGrid(grid, minX, minZ, lado, gs [, force])
+        //   UnitSim.configure{ cellSize=, sepGain=, sepRange=, stiffness=, maxPush=, turnRate=, stuckTime=, stuckDist=, idleMax=, runMin=,
+        //                      walkRef=, runRef=, accel=, decel=, slowRadius=, handoff=, relaxPerFrame=, applyRotation= }
+        //   UnitSim.stats() -> { agents, gpuDriven, fields, events, applied, teleports, persistent, hazards }
+        lua["UnitSim"] = lua.create_table();
+        lua["UnitSim"]["enabled"] = []() -> bool { return Brakeza::get()->getUnitSim().isEnabled(); };
+        lua["UnitSim"]["setEnabled"] = [](bool v) { Brakeza::get()->getUnitSim().setEnabled(v); };
+        lua["UnitSim"]["add"] = [](Object3D *obj, float radius) {
+            if (!Brakeza::get()->isValidObjectPointer(obj)) return;
+            if (!Brakeza::get()->getUnitSim().isEnabled()) return;
+            Brakeza::get()->getUnitSim().add(obj, radius);
+        };
+        lua["UnitSim"]["remove"] = [](Object3D *obj) {
+            if (!Brakeza::get()->isValidObjectPointer(obj)) return;
+            Brakeza::get()->getUnitSim().remove(obj);
+        };
+        lua["UnitSim"]["has"] = [](Object3D *obj) -> bool {
+            return Brakeza::get()->isValidObjectPointer(obj) && Brakeza::get()->getUnitSim().has(obj);
+        };
+        lua["UnitSim"]["setRadius"] = [](Object3D *obj, float r) {
+            if (Brakeza::get()->isValidObjectPointer(obj)) Brakeza::get()->getUnitSim().setRadius(obj, r);
+        };
+        lua["UnitSim"]["moveTo"] = [](Object3D *obj, float tx, float tz, sol::optional<float> fgx, sol::optional<float> fgz, sol::optional<bool> useField,
+                                      sol::optional<float> maxSpeed, sol::optional<float> arriveR, sol::optional<float> accel, sol::optional<float> decel) {
+            if (!Brakeza::get()->isValidObjectPointer(obj)) return;
+            Brakeza::get()->getUnitSim().moveTo(obj, tx, tz, fgx.value_or(tx), fgz.value_or(tz), useField.value_or(true), maxSpeed.value_or(3.0f),
+                                                arriveR.value_or(0.6f), accel.value_or(0.0f), decel.value_or(0.0f));
+        };
+        lua["UnitSim"]["setSpeed"] = [](Object3D *obj, float s) {
+            if (Brakeza::get()->isValidObjectPointer(obj)) Brakeza::get()->getUnitSim().setMaxSpeed(obj, s);
+        };
+        lua["UnitSim"]["release"] = [](Object3D *obj) {
+            if (Brakeza::get()->isValidObjectPointer(obj)) Brakeza::get()->getUnitSim().release(obj);
+        };
+        // Modo: UnitSim.setMode(unidades, civiles); UnitSim.unitsOn() / UnitSim.civiliansOn()
+        lua["UnitSim"]["setMode"] = [](bool units, bool civilians) { Brakeza::get()->getUnitSim().setMode(units, civilians); };
+        lua["UnitSim"]["unitsOn"] = []() -> bool { return Brakeza::get()->getUnitSim().unitsOn(); };
+        lua["UnitSim"]["civiliansOn"] = []() -> bool { return Brakeza::get()->getUnitSim().civiliansOn(); };
+        // Civiles (sin script propio): UnitSim.setNotify(obj, true) -> sus llegadas/atascos salen en UnitSim.arrivals() (tabla de ids)
+        lua["UnitSim"]["setNotify"] = [](Object3D *obj, bool on) {
+            if (Brakeza::get()->isValidObjectPointer(obj)) Brakeza::get()->getUnitSim().setNotify(obj, on);
+        };
+        lua["UnitSim"]["arrivals"] = [](sol::this_state st) {
+            static std::vector<unsigned int> ids;
+            Brakeza::get()->getUnitSim().drainArrivals(ids);
+            sol::state_view lv(st);
+            sol::table t = lv.create_table((int) ids.size(), 0);
+            for (size_t i = 0; i < ids.size(); ++i) t[i + 1] = ids[i];
+            return t;
+        };
+        // UnitSim.notifyPositions(buf) -> n: buf[1..3n] = id, x, z de cada agente con aviso (civiles). buf se reutiliza (sin basura)
+        lua["UnitSim"]["notifyPositions"] = [](sol::table buf) -> int {
+            static std::vector<double> v;
+            Brakeza::get()->getUnitSim().notifyPositions(v);
+            for (size_t i = 0; i < v.size(); ++i) buf.raw_set((int) i + 1, v[i]);
+            return (int) (v.size() / 3);
+        };
+        lua["UnitSim"]["setIgnoreGrid"] = [](Object3D *obj, bool on) {
+            if (Brakeza::get()->isValidObjectPointer(obj)) Brakeza::get()->getUnitSim().setIgnoreGrid(obj, on);
+        };
+        lua["UnitSim"]["setMass"] = [](Object3D *obj, float m) {
+            if (Brakeza::get()->isValidObjectPointer(obj)) Brakeza::get()->getUnitSim().setMass(obj, m);
+        };
+        lua["UnitSim"]["setSlowRadius"] = [](Object3D *obj, float r) {
+            if (Brakeza::get()->isValidObjectPointer(obj)) Brakeza::get()->getUnitSim().setSlowRadius(obj, r);
+        };
+        lua["UnitSim"]["setWake"] = [](Object3D *obj, const std::string &script) {
+            if (Brakeza::get()->isValidObjectPointer(obj)) Brakeza::get()->getUnitSim().setWakeScript(obj, script);
+        };
+        lua["UnitSim"]["teleport"] = [](Object3D *obj) {
+            if (Brakeza::get()->isValidObjectPointer(obj)) Brakeza::get()->getUnitSim().teleport(obj);
+        };
+        lua["UnitSim"]["driving"] = [](Object3D *obj) -> bool {
+            return Brakeza::get()->isValidObjectPointer(obj) && Brakeza::get()->getUnitSim().isDriving(obj);
+        };
+        lua["UnitSim"]["state"] = [](sol::this_state st, Object3D *obj) -> sol::variadic_results {
+            sol::variadic_results r;
+            sol::state_view lv(st);
+            UnitSimGPU::AgentState s;
+            if (!Brakeza::get()->isValidObjectPointer(obj) || !Brakeza::get()->getUnitSim().getState(obj, s)) {
+                r.push_back(sol::make_object(lv, sol::lua_nil));
+                return r;
+            }
+            r.push_back(sol::make_object(lv, s.vx));
+            r.push_back(sol::make_object(lv, s.vz));
+            r.push_back(sol::make_object(lv, s.heading));
+            r.push_back(sol::make_object(lv, s.arrived));
+            r.push_back(sol::make_object(lv, s.stuck));
+            r.push_back(sol::make_object(lv, s.clip));
+            r.push_back(sol::make_object(lv, s.animT));
+            return r;
+        };
+        lua["UnitSim"]["setGrid"] = [](Grid3D *g, float minX, float minZ, float size, int gridSize, sol::optional<bool> force) {
+            Brakeza::get()->getUnitSim().setGrid(g, minX, minZ, size, gridSize, force.value_or(false));
+        };
+        lua["UnitSim"]["configure"] = [](sol::table t) {
+            auto &c = Brakeza::get()->getUnitSim().config();
+            if (auto v = t.get<sol::optional<float>>("cellSize"))   c.cellSize = *v;
+            if (auto v = t.get<sol::optional<float>>("sepGain"))    c.sepGain = *v;
+            if (auto v = t.get<sol::optional<float>>("sepRange"))   c.sepRange = *v;
+            if (auto v = t.get<sol::optional<float>>("stiffness"))  c.stiffness = *v;
+            if (auto v = t.get<sol::optional<float>>("maxPush"))    c.maxPush = *v;
+            if (auto v = t.get<sol::optional<float>>("turnRate"))   c.turnRate = *v;
+            if (auto v = t.get<sol::optional<float>>("stuckTime"))  c.stuckTime = *v;
+            if (auto v = t.get<sol::optional<float>>("stuckDist"))  c.stuckDist = *v;
+            if (auto v = t.get<sol::optional<float>>("idleMax"))    c.idleMax = *v;
+            if (auto v = t.get<sol::optional<float>>("runMin"))     c.runMin = *v;
+            if (auto v = t.get<sol::optional<float>>("walkRef"))    c.walkRef = *v;
+            if (auto v = t.get<sol::optional<float>>("runRef"))     c.runRef = *v;
+            if (auto v = t.get<sol::optional<float>>("accel"))      c.accel = *v;
+            if (auto v = t.get<sol::optional<float>>("decel"))      c.decel = *v;
+            if (auto v = t.get<sol::optional<float>>("slowRadius")) c.slowRadius = *v;
+            if (auto v = t.get<sol::optional<float>>("handoff"))    c.handoff = *v;
+            if (auto v = t.get<sol::optional<int>>("relaxPerFrame")) c.relaxPerFrame = *v;
+            if (auto v = t.get<sol::optional<bool>>("applyRotation")) c.applyRotation = *v;
+        };
+        lua["UnitSim"]["stats"] = [](sol::this_state st) {
+            sol::state_view lv(st);
+            const auto &s = Brakeza::get()->getUnitSim().getStats();
+            sol::table t = lv.create_table();
+            t["agents"] = s.agents; t["gpuDriven"] = s.gpuDriven; t["fields"] = s.fields; t["events"] = s.events;
+            t["applied"] = s.applied; t["teleports"] = s.teleports; t["persistent"] = s.persistent; t["hazards"] = s.hazards;
             return t;
         };
         lua["Crowd"]["ringSlots"] = [slotsToTable](sol::this_state st, float cx, float cz, float radius, int count, sol::optional<float> startAngle) {

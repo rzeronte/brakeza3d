@@ -17,6 +17,7 @@
 #include "../../../include/Misc/Logging.h"
 #include "../../../include/Misc/Tools.h"
 #include "../../../include/OpenGL/ShaderPreProcessor.h"
+#include "../../../include/OpenGL/GLSLPlatform.h"
 #include "../../../include/Render/Profiler.h"
 #include "../../../include/3D/Mesh3DAnimation.h"
 
@@ -71,6 +72,7 @@ ShaderBaseOpenGL::ShaderBaseOpenGL(const FilePath::VertexShaderFile &vertexFilen
 
     // Compile Vertex Shader
     LOG_MESSAGE("[OpenGL] Compiling vertex shader: %s", vertexFilename.c_str());
+    VertexShaderCode = GLSLPlatform::Adapt(VertexShaderCode, GLSLPlatform::Stage::Vertex);
     const char* VertexSourcePointer = VertexShaderCode.c_str();
     glShaderSource(VertexShaderID, 1, &VertexSourcePointer, nullptr);
     glCompileShader(VertexShaderID);
@@ -93,6 +95,15 @@ ShaderBaseOpenGL::ShaderBaseOpenGL(const FilePath::VertexShaderFile &vertexFilen
     LOG_MESSAGE("[OpenGL] Linking program...");
     GLuint ProgramID = glCreateProgram();
     glAttachShader(ProgramID, VertexShaderID);
+#ifdef __EMSCRIPTEN__
+    // WebGL2 no enlaza un programa sin fragment shader, aunque solo se use con transform feedback
+    GLuint emptyFS = glCreateShader(GL_FRAGMENT_SHADER);
+    const char *emptyFSSource = "#version 300 es\nprecision mediump float;\nout vec4 bzUnused;\nvoid main() { bzUnused = vec4(0.0); }\n";
+    glShaderSource(emptyFS, 1, &emptyFSSource, nullptr);
+    glCompileShader(emptyFS);
+    glAttachShader(ProgramID, emptyFS);
+    glDeleteShader(emptyFS);    // queda marcado; se libera con el programa
+#endif
 
     if (enableFeedback) {
         const char* feedbackVaryings[] = {"tf_Position", "tf_Normal"};
@@ -143,7 +154,8 @@ void ShaderBaseOpenGL::CompileShaderToProgramID(bool enableFeedback)
 
     // Compile Vertex Shader
     LOG_MESSAGE("[OpenGL] Compiling vertex shader: %s", vertexFilename.c_str());
-    const char* VertexSourcePointer = sourceVS.c_str();
+    const std::string platformVS = GLSLPlatform::Adapt(sourceVS, GLSLPlatform::Stage::Vertex);
+    const char* VertexSourcePointer = platformVS.c_str();
     glShaderSource(VertexShaderID, 1, &VertexSourcePointer, nullptr);
     glCompileShader(VertexShaderID);
     glGetShaderiv(VertexShaderID, GL_COMPILE_STATUS, &Result);
@@ -164,7 +176,8 @@ void ShaderBaseOpenGL::CompileShaderToProgramID(bool enableFeedback)
 
     // Compile Fragment Shader
     LOG_MESSAGE("[OpenGL] Compiling fragment shader: %s", fragmentFilename.c_str());
-    const char* FragmentSourcePointer = sourceFS.c_str();
+    const std::string platformFS = GLSLPlatform::Adapt(sourceFS, GLSLPlatform::Stage::Fragment);
+    const char* FragmentSourcePointer = platformFS.c_str();
     glShaderSource(FragmentShaderID, 1, &FragmentSourcePointer, nullptr);
     glCompileShader(FragmentShaderID);
     glGetShaderiv(FragmentShaderID, GL_COMPILE_STATUS, &Result);

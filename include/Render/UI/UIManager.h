@@ -97,6 +97,9 @@ struct UIElementData {
     bool        hidden    = false;        // true: the element is neither drawn nor hit-tested this frame
     float       scale     = 1.0f;         // "image" elements: size multiplier around the element's center (Lua: { scale = 1.05 }, e.g. a pulsing logo)
     bool        flipX     = false;        // "image" elements: mirror horizontally (Lua: { flipX = true }); "color" (rgb) tints the image, e.g. { color = Color.new(0.4,0.4,0.4,1) } darkens it
+    float       rotation  = 0.0f;         // "image" elements: degrees, clockwise on screen, around (pivotX, pivotY) (Lua: { rotation = 135 }, e.g. a gauge needle)
+    float       pivotX    = 0.5f;         // "image" elements: rotation pivot as a fraction of the element box (0 = left, 1 = right)
+    float       pivotY    = 0.5f;         // "image" elements: rotation pivot as a fraction of the element box (0 = top, 1 = bottom)
 
     bool operator==(const UIElementData& o) const {
         return provided == o.provided && colorProvided == o.colorProvided && hidden == o.hidden &&
@@ -105,6 +108,7 @@ struct UIElementData {
                value == o.value && maxValue == o.maxValue && w == o.w && h == o.h &&
                count == o.count && page == o.page && scrollTo == o.scrollTo && scrollBy == o.scrollBy && iconList == o.iconList &&
                scale == o.scale && flipX == o.flipX &&
+               rotation == o.rotation && pivotX == o.pivotX && pivotY == o.pivotY &&
                (!colorProvided || (color.r == o.color.r && color.g == o.color.g &&
                                    color.b == o.color.b && color.a == o.color.a));
     }

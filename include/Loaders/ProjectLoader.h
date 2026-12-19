@@ -16,6 +16,7 @@
 
 #include <string>
 #include <vector>
+#include <map>
 #include "../Misc/FilePaths.h"
 #include "Project.h"
 #include "../Misc/cJSON.h"
@@ -28,9 +29,14 @@ class ProjectLoader
         std::string name;
         std::string codeFile;
         std::string typesFile;
-        std::string cliParam;
+        std::string cliParam;    // onlyWithCliParam
+        std::string skipParam;   // skipWithCliParam
     };
     static std::vector<SkippedProjectScript> skippedProjectScripts;
+    // Condiciones de las entradas que sí se cargaron (nombre -> {onlyWithCliParam, skipWithCliParam}), para guardarlas
+    static std::map<std::string, std::pair<std::string, std::string>> scriptConditions;
+    // Todas las entradas "scripts" del proyecto, en su orden, cargadas o no (para reevaluar las condiciones en caliente)
+    static std::vector<SkippedProjectScript> projectScriptEntries;
 
     static bool IsCliParamActive(const std::string &param);
     static cJSON *BuildSettingsToJSON(const ProjectBuildSettings &b);
@@ -46,6 +52,11 @@ public:
     static void RemoveProject(const FilePath::ProjectFile& filename);
     static void RemoveProjectScripts();
     static void CloseCurrentProject();
+    // Reevalúa onlyWithCliParam / skipWithCliParam con los parámetros actuales (Brakeza::setCliParam): quita los scripts de
+    // proyecto que ya no tocan (onEnd y fuera) y añade los que ahora sí, en su sitio del orden del proyecto (con su onStart si
+    // los scripts están en marcha). Devuelve cuántos añadió y quitó. Llamarla fuera del recorrido de los scripts
+    // (ComponentScripting::applyScriptConditions la aplaza a un punto seguro).
+    static void ApplyScriptConditions(int &added, int &removed);
 };
 
 #endif //BRAKEZA3D_PROJECTLOADER_H

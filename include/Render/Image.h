@@ -28,8 +28,15 @@ class Image {
     GLuint textureId = 0;
     bool mipmaps = false;               // mipmaps + filtro trilineal (solo texturas de modelos 3D que lo piden)
     FilePath::ImageFile fileName;
-    SDL_Surface *surface = nullptr;
+    // Pixeles en RAM. En las texturas de material (getOrLoadMaterial) se liberan tras subirlas a GL: nadie las lee en CPU y
+    // eran ~1 GB en el RTS. Si algo los pide despues (pixels()/getSurface()), se vuelven a cargar del fichero (ensureCPUPixels).
+    mutable SDL_Surface *surface = nullptr;
     SDL_Texture *texture = nullptr;
+    int cpuW = 0, cpuH = 0;                 // tamano conservado cuando se liberan los pixeles
+    bool releaseCPUAfterUpload = false;
+    mutable bool cpuReleased = false;
+    void ensureCPUPixels() const;
+    void releaseCPUPixels();
 public:
     explicit Image(const FilePath::ImageFile& filename);
     Image(SDL_Surface *surface, SDL_Texture *texture);
@@ -69,11 +76,14 @@ public:
 
     [[nodiscard]] float getAlpha() const                        { return alpha; }
     [[nodiscard]] bool isLoaded() const                         { return loaded; }
-    [[nodiscard]] int height() const                            { return surface ? surface->h : 0; }
-    [[nodiscard]] int width() const                             { return surface ? surface->w : 0; }
-    [[nodiscard]] void* pixels() const                          { return surface ? surface->pixels : nullptr; }
+    [[nodiscard]] int height() const                            { return surface ? surface->h : cpuH; }
+    [[nodiscard]] int width() const                             { return surface ? surface->w : cpuW; }
+    [[nodiscard]] void* pixels() const                          { ensureCPUPixels(); return surface ? surface->pixels : nullptr; }
     [[nodiscard]] SDL_Texture *getTexture() const               { return texture; }
-    [[nodiscard]] SDL_Surface *getSurface() const               { return surface; }
+    [[nodiscard]] SDL_Surface *getSurface() const               { ensureCPUPixels(); return surface; }
+    [[nodiscard]] bool hasCPUPixels() const                     { return surface != nullptr; }
+    // Textura de material: al subirla a GL se sueltan los pixeles de RAM (ver surface)
+    void setReleaseCPUAfterUpload(bool v);
     [[nodiscard]] ImTextureID getOGLImTexture() const           { return (ImTextureID)(intptr_t)textureId;; }
     [[nodiscard]] GLuint getOGLTextureID() const                { return textureId; }
     [[nodiscard]] const FilePath::ImageFile &getFileName() const { return fileName; }

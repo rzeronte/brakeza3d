@@ -9,6 +9,7 @@
  */
 #define GL_GLEXT_PROTOTYPES
 
+#include "../../include/OpenGL/GLSLPlatform.h"
 #include <algorithm>
 #include <cmath>
 #include <glm/ext/matrix_transform.hpp>
@@ -79,7 +80,8 @@ void ParticleEmitter::InitGLBuffers()
 void ParticleEmitter::postUpdate()
 {
     Object3D::postUpdate();
-    if (gpuMode || forceGPU) {
+    // Sin compute shaders (WebGL2) el modo GPU cae al de CPU
+    if ((gpuMode || forceGPU) && GLSLPlatform::ComputeShadersAvailable()) {
         DrawGPU();
     } else {
         Draw();

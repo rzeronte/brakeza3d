@@ -28,6 +28,8 @@
 #include "../../include/GUI/AddOns/GUIAddonDocumentation.h"
 #include "../../include/GUI/Windows/StatusBarGUI.h"
 #include "../../include/GUI/Windows/ThreadGUI.h"
+#include "../../include/GUI/Windows/NetworkGUI.h"
+#include "../../include/GUI/Windows/PluginsGUI.h"
 #include "../../include/GUI/Windows/UIManagerGUI.h"
 #include "../../include/Loaders/SceneChecker.h"
 #include "../../include/GUI/Widgets/GUIHelpers.h"
@@ -96,6 +98,8 @@ void GUIManager::RegisterWindows()
     ADD_WIN("Project build",       GUIType::PROJECT_BUILD,       IconGUI::PROJECT_FILE,          "", false, true,  false, false,  GUIAddonProjectSetup::DrawWinProjectBuild(),                              ImVec2(480, 380), ImVec2(FLT_MAX, FLT_MAX));
     ADD_WIN("Threads",             GUIType::THREADS,             IconGUI::WIN_THREADS,           "", false, false, false, false,  ThreadGUI::MenuWorkers(),                                                  ImVec2(550, 650), ImVec2(FLT_MAX, FLT_MAX));
     ADD_WIN("UI Manager",          GUIType::UI_MANAGER,          IconGUI::WIN_UI_MANAGER,        "", false, false, false, false,  UIManagerGUI::DrawWinUIManager(),                                          ImVec2(800, 600), ImVec2(FLT_MAX, FLT_MAX));
+    ADD_WIN("Network",             GUIType::NETWORK,             IconGUI::WIN_THREADS,           "", false, false, true,  false,  NetworkGUI::DrawWinNetwork(),                                              ImVec2(420, 380), ImVec2(FLT_MAX, FLT_MAX));
+    ADD_WIN("Plugins",             GUIType::PLUGINS,             IconGUI::WIN_PLUGINS,           "", false, false, true,  false,  PluginsGUI::DrawWinPlugins(),                                              ImVec2(480, 400), ImVec2(FLT_MAX, FLT_MAX));
 
     RegisterDefaultLayoutWindows();
 }
@@ -121,6 +125,8 @@ void GUIManager::RegisterDefaultLayoutWindows()
         { GUIType::THREADS, false},
         { GUIType::BROWSER, true},
         { GUIType::UI_MANAGER, false},
+        { GUIType::NETWORK, false},
+        { GUIType::PLUGINS, false},
     };
 
     devsLayoutWindowsConfig =  {
@@ -142,6 +148,8 @@ void GUIManager::RegisterDefaultLayoutWindows()
         { GUIType::THREADS, false},
         { GUIType::BROWSER, true},
         { GUIType::UI_MANAGER, false},
+        { GUIType::NETWORK, false},
+        { GUIType::PLUGINS, false},
     };
 
     designLayoutWindowsConfig =  {
@@ -163,6 +171,8 @@ void GUIManager::RegisterDefaultLayoutWindows()
         { GUIType::THREADS, false},
         { GUIType::BROWSER, false},
         { GUIType::UI_MANAGER, false},
+        { GUIType::NETWORK, false},
+        { GUIType::PLUGINS, false},
     };
 }
 

@@ -8,7 +8,7 @@ out vec4 FragColor;
 
 vec2 heatDistortion(vec2 uv, float time, float intensity) {
     float strength = intensity * 0.01; // Ajusta la intensidad
-    uv.x += clamp(sin(uv.y * 50.0 + time) * strength, -1, 1);
+    uv.x += clamp(sin(uv.y * 50.0 + time) * strength, -1.0, 1.0);
 
     return uv;
 }

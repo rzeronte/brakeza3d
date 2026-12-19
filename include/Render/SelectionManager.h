@@ -11,6 +11,7 @@
 #define BRAKEZA3D_SELECTIONMANAGER_H
 
 #include <cstdint>
+#include <unordered_set>
 #include <vector>
 #include <string>
 #include <SDL2/SDL_events.h>
@@ -19,6 +20,11 @@ class Object3D;
 
 class SelectionManager {
     std::vector<Object3D*> selectedObjects;
+    // Consulta rápida de pertenencia con selecciones grandes (cientos de unidades: cada una pregunta varias veces por frame si está
+    // seleccionada). Se rehace al cambiar la selección (selVersion), solo cuando se consulta.
+    uint32_t selVersion = 0;
+    mutable uint32_t selSetVersion = UINT32_MAX;
+    mutable std::unordered_set<const Object3D*> selSet;
     Object3D* lastRightClickedObject = nullptr;
     std::string lastRightClickedSubmeshName;
     Object3D* lastLeftClickedObject = nullptr;

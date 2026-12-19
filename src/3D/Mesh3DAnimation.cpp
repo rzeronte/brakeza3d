@@ -8,6 +8,7 @@
  * License: GNU General Public License v3.0 (see LICENSE)
  */
 #include <algorithm>
+#include "../../include/Render/CrowdLOD.h"
 #include <cstdlib>
 #include <cmath>
 #include <atomic>
@@ -28,6 +29,7 @@
 #include "../../include/Misc/AssetPaths.h"
 #include "../../include/Render/Profiler.h"
 #include <chrono>
+#include "../../include/Misc/ParallelFor.h"
 #include <cstdio>
 #if defined(__SSE2__)
 #include <emmintrin.h>
@@ -322,7 +324,9 @@ void Mesh3DAnimation::onUpdate()
     {
         const auto t = animPerf::now(ap);
         const bool needBake = NeedsBakedPose();
-        if (!poseHeld) {
+        if (poseDeferred) {
+            // pose y matrices en FlushDeferredPoses (CanDeferPose garantiza que no hace falta hornear)
+        } else if (!poseHeld) {
             UpdateOpenGLBones(needBake);
             if (needBake) bakedVersion = poseVersion;
         } else if (needBake && bakedVersion != poseVersion) {
@@ -415,7 +419,7 @@ void Mesh3DAnimation::onUpdate()
         DrawBones(scene->mRootNode, nullptr);
     }
 
-    if (Config::get()->MOUSE_CLICK_SELECT_OBJECT3D) {
+    if (Config::get()->MOUSE_CLICK_SELECT_OBJECT3D && isPickable()) {
         // Fase 2 (instancing con skinning, ver .claude/plans): encolado igual que Mesh3D::onUpdate()
         // -- se dibuja junto en ComponentRender::FlushPickingQueue(), que ya invalida la caché de
         // estado una sola vez al final si la cola no estaba vacía (no hace falta aquí).
@@ -448,9 +452,12 @@ bool Mesh3DAnimation::NeedsBakedPose() const
     if (cfg->TRIANGLE_MODE_PIXELS || cfg->TRIANGLE_MODE_SHADING || cfg->TRIANGLE_MODE_WIREFRAME) return true;
     if (cfg->TRIANGLE_MODE_TEXTURIZED && (isTransparent() || !(cfg->ENABLE_LIGHTS && isEnableLights()))) return true;
     if (!customShaders.empty()) return true;
-    if (isGUISelected()) return true;
+    // El contorno de selección del editor (Mesh3DAnimation::onUpdate) solo se pinta con los scripts parados: en juego, seleccionar
+    // unidades (cientos a la vez) no debe obligar a hornear su pose cada frame
+    if (isGUISelected() && !Components::get()->Scripting()->isExecuting()) return true;
     if (Components::get()->Render()->getLastRightClickedObject() == this) return true;
     if (flashed) return true;   // el tinte del flash usa la pose horneada
+    if (bakeRequestFrames > 0) { --bakeRequestFrames; return true; }   // silueta pintada desde fuera (drawFillObject)
     return false;
 }
 
@@ -525,9 +532,65 @@ void Mesh3DAnimation::UpdateFrameTransformations()
     }
 
     ++lodFrameStatsCur.evaluated;
-    UpdateBonesFinalTransformations(runningTime);
+    poseDeferred = false;
+    if (deferPoses && parallelPoses && CanDeferPose()) {
+        poseDeferred = true;
+        deferredPoses.push_back(this);
+    } else {
+        UpdateBonesFinalTransformations(runningTime);
+    }
     lastPoseRunningTime = runningTime;
     ++poseVersion;
+}
+
+// Se puede dejar la pose para después del bucle si nadie la necesita antes de vaciar las colas de dibujo: ni la pose horneada
+// (outline, flash, shaders propios, modos debug), ni los colliders de hueso, y con las cachés ya dimensionadas (el primer frame
+// las crea en el hilo principal). El esqueleto precalculado se construye aquí si hace falta, nunca en un hilo de trabajo.
+// boneColliderEnabled se pone a true al cargar CUALQUIER malla animada (AssimpLoadAnimation): solo cuenta si hay algun collider de hueso activo
+bool Mesh3DAnimation::HasActiveBoneColliders() const
+{
+    if (!boneColliderEnabled) return false;
+    for (const auto &bm : boneMappingColliders) {
+        if (!bm.enabled) continue;
+        for (const auto &ci : bm.boneColliderInfo) { if (ci.enabled) return true; }
+    }
+    return false;
+}
+
+bool Mesh3DAnimation::CanDeferPose() const
+{
+    // Los colliders de hueso leen la pose justo después de calcularla (onUpdate): solo bloquean si hay alguno activo
+    if (HasActiveBoneColliders() || NeedsBakedPose()) return false;
+    if (meshBoneFinalTransforms.size() != meshes.size() || boneTransformCachePerMesh.size() != meshes.size()) return false;
+    return SkeletonCacheValid();
+}
+
+void Mesh3DAnimation::EvaluateDeferredPose()
+{
+    UpdateBonesFinalTransformations(lastPoseRunningTime, false);
+    UpdateBoneGlmCache();
+}
+
+void Mesh3DAnimation::FlushDeferredPoses()
+{
+    deferPoses = false;
+    if (deferredPoses.empty()) return;
+    BZ_ZONE_N("Anim: FlushDeferredPoses (parallel)");
+    auto &list = deferredPoses;
+    ParallelFor::get().run(static_cast<int>(list.size()), [&list](int i) { list[i]->EvaluateDeferredPose(); }, 8);
+    list.clear();
+}
+
+void Mesh3DAnimation::UpdateBoneGlmCache()
+{
+    boneTransformCachePerMesh.resize(meshes.size());
+    for (size_t meshIdx = 0; meshIdx < meshes.size(); meshIdx++) {
+        if (meshes[meshIdx].vertices.empty() || meshIdx >= meshBoneFinalTransforms.size()) continue;
+        const auto &meshTransforms = meshBoneFinalTransforms[meshIdx];
+        auto &glmCache = boneTransformCachePerMesh[meshIdx];
+        if (glmCache.size() < meshTransforms.size()) glmCache.resize(meshTransforms.size(), glm::mat4(1.0f));
+        for (size_t b = 0; b < meshTransforms.size(); b++) AiToGlm(meshTransforms[b], glmCache[b]);
+    }
 }
 
 // LOD de animación (ver AnimationLOD.h): ¿hay que recalcular la pose en este frame? Se decide por el tamaño proyectado del objeto en
@@ -538,16 +601,25 @@ bool Mesh3DAnimation::ShouldEvaluatePose()
     const AnimationLODSettings &cfg = lodSettings;
     auto tier = [this](AnimLODTier t, float hz) { animLodTier = t; animLodHz = hz; };
 
-    // boneColliderEnabled se pone a true al cargar CUALQUIER malla animada (AssimpLoadAnimation): solo cuenta si hay algun collider de hueso activo
-    bool activeBoneColliders = false;
-    if (boneColliderEnabled) {
-        for (const auto &bm : boneMappingColliders) {
-            if (!bm.enabled) continue;
-            for (const auto &ci : bm.boneColliderInfo) { if (ci.enabled) { activeBoneColliders = true; break; } }
-            if (activeBoneColliders) break;
+    const bool activeBoneColliders = HasActiveBoneColliders();
+    // Seleccionado en el editor: pose a pleno ritmo para el inspector. En juego la selección es la del jugador y no cambia el LOD
+    const bool selForced = !lodPreviewSelected && !Components::get()->Scripting()->isExecuting() && isGUISelected();
+    const bool must = poseForce || poseVersion == 0 || activeBoneColliders || selForced;
+
+    // Tamaño en pantalla: se mide SIEMPRE, también cuando el objeto va forzado a pleno ritmo. Antes se medía después de la salida de
+    // "forzado", y como seleccionar el objeto en el editor lo fuerza, el inspector enseñaba un tamaño congelado que no cambiaba con la cámara.
+    {
+        const Vertex3D &pos = getPosition();
+        const FrustumPlane &np = ComponentRender::frustumPlanes[4];
+        if (ComponentRender::lodProjOrtho) {
+            animLodPx = getBoundingRadius() * ComponentRender::lodProjScale;
+        } else {
+            const float depth = std::max(np.nx * pos.x + np.ny * pos.y + np.nz * pos.z + np.d, 0.05f);
+            animLodPx = getBoundingRadius() * ComponentRender::lodProjScale / depth;
         }
     }
-    const bool must = poseForce || poseVersion == 0 || activeBoneColliders || isGUISelected();
+    animLodForcedBy = !cfg.enabled ? 0 : animLodMode == AnimLODMode::Off ? 1 : selForced ? 2 : activeBoneColliders ? 3 : 0;
+
     if (!cfg.enabled || animLodMode == AnimLODMode::Off || must) {
         poseForce = false;
         nextPoseTime = 0.0f;
@@ -559,21 +631,21 @@ bool Mesh3DAnimation::ShouldEvaluatePose()
     // Clip no cíclico ya terminado (p. ej. un golpe): el tiempo está clavado en el último frame y la pose no cambia, no hay nada que recalcular.
     if (!loop && finished && runningTime == lastPoseRunningTime) return false;
 
-    const Vertex3D &pos = getPosition();
-    const FrustumPlane &np = ComponentRender::frustumPlanes[4];
-    float px;
-    if (ComponentRender::lodProjOrtho) {
-        px = getBoundingRadius() * ComponentRender::lodProjScale;
-    } else {
-        const float depth = std::max(np.nx * pos.x + np.ny * pos.y + np.nz * pos.z + np.d, 0.05f);
-        px = getBoundingRadius() * ComponentRender::lodProjScale / depth;
-    }
-    animLodPx = px;
+    const float px = animLodPx;
 
+    // Escalón por tamaño (0 pleno, 1 medio, 2 lejos) y, si está dentro de un grupo apiñado, los que añada el LOD por densidad
+    // (3 = ritmo de multitud, ver CrowdLOD.h). Los de primer plano (>= keepPx) nunca bajan por densidad.
+    int step = px >= cfg.fullDetailPx ? 0 : (px >= cfg.farPx ? 1 : 2);
+    const CrowdLODSettings &crowd = CrowdLOD::settings;
+    if (crowd.enabled && crowd.animDrop > 0 && isCrowdInterior() && px < crowd.keepPx) {
+        step = std::min(step + crowd.animDrop, 3);
+        ++CrowdLOD::statsCur.animDropped;
+    }
     float hz;
-    if (px >= cfg.fullDetailPx)  { hz = 0.0f;      tier(AnimLODTier::Full, 0.0f); ++lodFrameStatsCur.tierFull; }
-    else if (px >= cfg.farPx)    { hz = cfg.midHz; tier(AnimLODTier::Mid, hz);    ++lodFrameStatsCur.tierMid; }
-    else                         { hz = cfg.farHz; tier(AnimLODTier::Far, hz);    ++lodFrameStatsCur.tierFar; }
+    if (step == 0)      { hz = 0.0f;      tier(AnimLODTier::Full, 0.0f); ++lodFrameStatsCur.tierFull; }
+    else if (step == 1) { hz = cfg.midHz; tier(AnimLODTier::Mid, hz);    ++lodFrameStatsCur.tierMid; }
+    else if (step == 2) { hz = cfg.farHz; tier(AnimLODTier::Far, hz);    ++lodFrameStatsCur.tierFar; }
+    else                { hz = std::min(crowd.crowdHz, cfg.farHz); tier(AnimLODTier::Far, hz); ++lodFrameStatsCur.tierFar; }
     if (hz <= 0.0f) { nextPoseTime = 0.0f; return true; }
 
     const float now = Brakeza::get()->getExecutionTime();
@@ -700,11 +772,8 @@ bool Mesh3DAnimation::AssimpLoadAnimation(const std::string &filename)
             std::vector<VertexBoneData> localMeshBones(mesh->mNumVertices);
             LoadMeshBones(i, mesh, localMeshBones, /*skipWeights=*/true);
 
-            if (i < cached->meshes.size()) {
-                meshVerticesBoneData[i] = cached->meshes[i].boneData;
-            } else {
-                meshVerticesBoneData[i].clear();
-            }
+            // Los pesos por vértice se leen del AnimationData compartido (BoneDataOf): sin copia por instancia
+            meshVerticesBoneData[i].clear();
         }
 
         AttachSharedAnimations();
@@ -916,7 +985,7 @@ void Mesh3DAnimation::LoadMeshVertex(int meshId, aiMesh *mesh, std::vector<Verte
     }
 }
 
-void Mesh3DAnimation::UpdateBonesFinalTransformations(float TimeInSeconds)
+void Mesh3DAnimation::UpdateBonesFinalTransformations(float TimeInSeconds, bool perf)
 {
     const aiScene* as = animationsScene();
     if (!scene || !as || !as->HasAnimations() || indexCurrentAnimation >= static_cast<int>(as->mNumAnimations)) return;
@@ -928,7 +997,7 @@ void Mesh3DAnimation::UpdateBonesFinalTransformations(float TimeInSeconds)
     float TimeInTicks = TimeInSeconds * TicksPerSecond;
     auto AnimationTime = static_cast<float>(fmod(TimeInTicks, as->mAnimations[indexCurrentAnimation]->mDuration));
 
-    const bool ap = animPerf::on();
+    const bool ap = perf && animPerf::on();   // en un hilo de trabajo no se acumula (animPerf::acc es del hilo principal)
     const auto t0 = animPerf::now(ap);
     {
         BZ_ZONE_N("Anim: ReadNodeHierarchy");
@@ -1086,6 +1155,11 @@ void Mesh3DAnimation::BuildSkeletonCache()
             auto it = retargetBones.find(item.node);
             if (it != retargetBones.end()) sn.rb = &it->second;
         }
+        sn.restLocal = item.node->mTransformation;
+        // Reposo fijo (sin evaluar canales) solo si NodeLocalTransform devolveria mTransformation tal cual: con animaciones propias,
+        // un nodo sin canal; con biblioteca compartida, un nodo sin hueso retargeteado salvo canal propio en modo copia.
+        sn.useRestLocal = animScene ? (sn.rb == nullptr && !(animCopyLocal && sn.anim != nullptr))
+                                    : (sn.anim == nullptr);
         auto bit = boneMapping.find(item.node->mName.data);
         if (bit != boneMapping.end()) sn.boneIndex = static_cast<int>(bit->second);
 
@@ -1133,7 +1207,9 @@ void Mesh3DAnimation::ReadNodeHierarchyCached(float AnimationTime)
     for (size_t i = 0; i < skelNodes.size(); i++) {
         const SkelNode &sn = skelNodes[i];
 
-        const aiMatrix4x4 NodeTransformation = NodeLocalTransform(AnimationTime, sn.node, sn.anim, sn.rb);
+        const aiMatrix4x4 NodeTransformation = sn.useRestLocal
+            ? sn.restLocal
+            : NodeLocalTransform(AnimationTime, sn.node, sn.anim, sn.rb);
         const aiMatrix4x4 &Parent = sn.parent >= 0 ? skelGlobal[sn.parent] : Identity;
         skelGlobal[i] = Parent * NodeTransformation;
 
@@ -1214,7 +1290,7 @@ void Mesh3DAnimation::UpdateForBone(Vertex3D &V, int meshID, int vertexID)
 
     glm::mat4 BoneTransform(0);
     for (int n = 0; n < NUM_BONES_PER_VERTEX; n++) {
-        auto boneData = meshVerticesBoneData[meshID][vertexID];
+        const auto &boneData = BoneDataOf(meshID)[vertexID];
         unsigned int boneId = boneData.IDs[n];
         float weight = boneData.Weights[n];
         if (weight <= 0.0f || boneId >= meshTransforms.size()) continue;
@@ -1456,7 +1532,8 @@ void Mesh3DAnimation::FillAnimationBoneDataOGLBuffers()
             if (!glIsBuffer(shared.vertexBoneDataBuffer)) {
                 glGenBuffers(1, &shared.vertexBoneDataBuffer);
                 glBindBuffer(GL_ARRAY_BUFFER, shared.vertexBoneDataBuffer);
-                glBufferData(GL_ARRAY_BUFFER, static_cast<GLuint>(meshVerticesBoneData[i].size() * sizeof(VertexBoneData)), meshVerticesBoneData[i].data(), GL_STATIC_DRAW);
+                const auto &bd = BoneDataOf(static_cast<int>(i));
+                glBufferData(GL_ARRAY_BUFFER, static_cast<GLuint>(bd.size() * sizeof(VertexBoneData)), bd.data(), GL_STATIC_DRAW);
             }
 
             meshes[i].vertexBoneDataBuffer = shared.vertexBoneDataBuffer;
@@ -1471,6 +1548,31 @@ void Mesh3DAnimation::FillAnimationBoneDataOGLBuffers()
             glGenBuffers(1, &meshes[i].vertexBoneDataBuffer);
             glBindBuffer(GL_ARRAY_BUFFER, meshes[i].vertexBoneDataBuffer);
             glBufferData(GL_ARRAY_BUFFER, static_cast<GLuint>(meshVerticesBoneData[i].size() * sizeof(VertexBoneData)), meshVerticesBoneData[i].data(), GL_STATIC_DRAW);
+        }
+    }
+}
+
+const std::vector<VertexBoneData> &Mesh3DAnimation::BoneDataOf(int meshID) const
+{
+    const auto &own = meshVerticesBoneData[meshID];
+    if (own.empty() && sharedAnimModel && static_cast<size_t>(meshID) < sharedAnimModel->meshes.size()) {
+        return sharedAnimModel->meshes[meshID].boneData;
+    }
+    return own;
+}
+
+void Mesh3DAnimation::EnsureModelTriangles()
+{
+    if (!lazyModelTriangles) return;
+    lazyModelTriangles = false;
+    if (!sharedAnimModel) return;
+    for (size_t i = 0; i < meshes.size() && i < sharedAnimModel->meshes.size(); i++) {
+        const auto &tv = sharedAnimModel->meshes[i].triangleVertices;
+        auto &dst = meshes[i].modelTriangles;
+        if (!dst.empty()) continue;
+        dst.reserve(tv.size() / 3);
+        for (size_t f = 0; f + 2 < tv.size(); f += 3) {
+            dst.push_back(new Triangle(tv[f], tv[f + 1], tv[f + 2], this));
         }
     }
 }

@@ -1,0 +1,7 @@
+{
+	"codeFile":	"../assets/scripts/Examples/Network/NetChatTest.lua",
+	"typesFile":	"../assets/scripts/Examples/Network/NetChatTest.json",
+	"name":	"NetChatTest",
+	"type":	"Global",
+	"types":	[]
+}

@@ -12,6 +12,7 @@
 //
 
 #include "../../include/Render/GeometryLOD.h"
+#include "../../include/Render/CrowdLOD.h"
 #include "../../include/Loaders/ProjectLoader.h"
 #include "../../include/Brakeza.h"
 #include "../../include/Misc/Tools.h"
@@ -24,6 +25,8 @@
 #include <set>
 
 std::vector<ProjectLoader::SkippedProjectScript> ProjectLoader::skippedProjectScripts;
+std::vector<ProjectLoader::SkippedProjectScript> ProjectLoader::projectScriptEntries;
+std::map<std::string, std::pair<std::string, std::string>> ProjectLoader::scriptConditions;
 
 // Un --set key=value "activa" un script condicionado si llega con un valor distinto de vacío,
 // "false" y "0" (bool true, ciclos > 0...). Se mira rawParams directamente: los scripts se leen
@@ -156,6 +159,29 @@ void ProjectLoader::LoadProject(const FilePath::ProjectFile &filename)
         LOG_MESSAGE("[ProjectLoader] Geometry LOD: %s (%d levels)", c.enabled ? "on" : "off", c.levels);
     }
 
+    // LOD por densidad del proyecto (opcional, ver CrowdLOD.h): {"enabled": true, "range": 3, "enterNeighbors": 6, "exitNeighbors": 4,
+    // "interiorSectors": 7, "animDrop": 1, "crowdHz": 8, "geoDrop": 1, "keepPx": 160}. Sin la clave queda apagado.
+    CrowdLOD::settings = CrowdLODSettings();
+    if (auto *clod = cJSON_GetObjectItemCaseSensitive(contentJSON, "crowdLOD"); cJSON_IsObject(clod)) {
+        auto &c = CrowdLOD::settings;
+        auto num = [clod](const char *key, float dflt) {
+            auto *v = cJSON_GetObjectItemCaseSensitive(clod, key);
+            return cJSON_IsNumber(v) ? static_cast<float>(v->valuedouble) : dflt;
+        };
+        if (auto *e = cJSON_GetObjectItemCaseSensitive(clod, "enabled"); cJSON_IsBool(e)) c.enabled = cJSON_IsTrue(e);
+        c.range           = num("range", c.range);
+        c.enterNeighbors  = static_cast<int>(num("enterNeighbors", static_cast<float>(c.enterNeighbors)));
+        c.exitNeighbors   = static_cast<int>(num("exitNeighbors", static_cast<float>(c.exitNeighbors)));
+        c.interiorSectors = static_cast<int>(num("interiorSectors", static_cast<float>(c.interiorSectors)));
+        c.animDrop        = static_cast<int>(num("animDrop", static_cast<float>(c.animDrop)));
+        c.crowdHz         = num("crowdHz", c.crowdHz);
+        c.geoDrop         = static_cast<int>(num("geoDrop", static_cast<float>(c.geoDrop)));
+        c.keepPx          = num("keepPx", c.keepPx);
+        CrowdLOD::Sanitize();
+        LOG_MESSAGE("[ProjectLoader] Crowd LOD: %s (>= %d neighbors in %.1f u, %d/8 sectors; anim -%d, geo -%d)",
+                    c.enabled ? "on" : "off", c.enterNeighbors, c.range, c.interiorSectors, c.animDrop, c.geoDrop);
+    }
+
     if (cJSON_GetObjectItemCaseSensitive(contentJSON, "name") != nullptr) {
         auto sceneName = cJSON_GetObjectItemCaseSensitive(contentJSON, "name")->valuestring;
         Components::get()->Window()->setWindowTitle(sceneName);
@@ -165,7 +191,11 @@ void ProjectLoader::LoadProject(const FilePath::ProjectFile &filename)
     // sceneScripts. Una entrada con "onlyWithCliParam": "<param>" solo se carga si ese parámetro
     // llega activo por --set (scripts de test/escenarios automáticos): en una partida normal ni se
     // compila ni corre.
+    // "skipWithCliParam": "<param>" es lo contrario: no se carga si ese parámetro llega activo (p. ej.
+    // los scripts que simulan el mundo, en un cliente de red que solo lo pinta).
     skippedProjectScripts.clear();
+    scriptConditions.clear();
+    projectScriptEntries.clear();
     if (cJSON_GetObjectItemCaseSensitive(contentJSON, "scripts") != nullptr) {
         cJSON *currentScript;
         cJSON_ArrayForEach(currentScript, cJSON_GetObjectItemCaseSensitive(contentJSON, "scripts")) {
@@ -173,9 +203,19 @@ void ProjectLoader::LoadProject(const FilePath::ProjectFile &filename)
             std::string codeScript = cJSON_GetObjectItemCaseSensitive(currentScript, "codeFile")->valuestring;
             std::string typesFile = cJSON_GetObjectItemCaseSensitive(currentScript, "typesFile")->valuestring;
             cJSON *condItem = cJSON_GetObjectItemCaseSensitive(currentScript, "onlyWithCliParam");
-            if (condItem && cJSON_IsString(condItem) && !IsCliParamActive(condItem->valuestring)) {
-                skippedProjectScripts.push_back({ name, codeScript, typesFile, condItem->valuestring });
-                LOG_MESSAGE("[ProjectLoader] Script '%s' not loaded (only with --set %s)", name.c_str(), condItem->valuestring);
+            cJSON *skipItem = cJSON_GetObjectItemCaseSensitive(currentScript, "skipWithCliParam");
+            const std::string onlyParam = condItem && cJSON_IsString(condItem) ? condItem->valuestring : "";
+            const std::string skipParam = skipItem && cJSON_IsString(skipItem) ? skipItem->valuestring : "";
+            if (!onlyParam.empty() || !skipParam.empty()) scriptConditions[name] = { onlyParam, skipParam };
+            projectScriptEntries.push_back({ name, codeScript, typesFile, onlyParam, skipParam });
+            if (!onlyParam.empty() && !IsCliParamActive(onlyParam)) {
+                skippedProjectScripts.push_back({ name, codeScript, typesFile, onlyParam, skipParam });
+                LOG_MESSAGE("[ProjectLoader] Script '%s' not loaded (only with --set %s)", name.c_str(), onlyParam.c_str());
+                continue;
+            }
+            if (!skipParam.empty() && IsCliParamActive(skipParam)) {
+                skippedProjectScripts.push_back({ name, codeScript, typesFile, onlyParam, skipParam });
+                LOG_MESSAGE("[ProjectLoader] Script '%s' not loaded (skipped with --set %s)", name.c_str(), skipParam.c_str());
                 continue;
             }
             Components::get()->Scripting()->AddProjectLUAScript(new ScriptLUA(name, codeScript, typesFile));
@@ -414,6 +454,19 @@ void ProjectLoader::SaveProject(const FilePath::ProjectFile &filename)
         cJSON_AddNumberToObject(glod, "hysteresis", c.hysteresis);
         cJSON_AddNumberToObject(glod, "buildBudgetMs", c.buildBudgetMs);
     }
+    {
+        const auto &c = CrowdLOD::settings;
+        cJSON *clod = cJSON_AddObjectToObject(root, "crowdLOD");
+        cJSON_AddBoolToObject(clod, "enabled", c.enabled);
+        cJSON_AddNumberToObject(clod, "range", c.range);
+        cJSON_AddNumberToObject(clod, "enterNeighbors", c.enterNeighbors);
+        cJSON_AddNumberToObject(clod, "exitNeighbors", c.exitNeighbors);
+        cJSON_AddNumberToObject(clod, "interiorSectors", c.interiorSectors);
+        cJSON_AddNumberToObject(clod, "animDrop", c.animDrop);
+        cJSON_AddNumberToObject(clod, "crowdHz", c.crowdHz);
+        cJSON_AddNumberToObject(clod, "geoDrop", c.geoDrop);
+        cJSON_AddNumberToObject(clod, "keepPx", c.keepPx);
+    }
     cJSON_AddItemToObject(root, "gravity", ToolsJSON::Vertex3DToJSON(Config::get()->gravity));
     if (Config::get()->PRECOMPILED_SCRIPTS) cJSON_AddBoolToObject(root, "precompiledScripts", true);   // se conserva al guardar
     if (project != nullptr) cJSON_AddItemToObject(root, "build", BuildSettingsToJSON(project->build));
@@ -425,15 +478,21 @@ void ProjectLoader::SaveProject(const FilePath::ProjectFile &filename)
         cJSON_AddStringToObject(scriptSceneSON, "name", script->getName().c_str());
         cJSON_AddStringToObject(scriptSceneSON, "codeFile", script->getScriptFilename().c_str());
         cJSON_AddStringToObject(scriptSceneSON, "typesFile", script->getTypesFile().c_str());
+        auto cond = scriptConditions.find(script->getName());
+        if (cond != scriptConditions.end()) {
+            if (!cond->second.first.empty()) cJSON_AddStringToObject(scriptSceneSON, "onlyWithCliParam", cond->second.first.c_str());
+            if (!cond->second.second.empty()) cJSON_AddStringToObject(scriptSceneSON, "skipWithCliParam", cond->second.second.c_str());
+        }
         cJSON_AddItemToArray(sceneScriptsArray, scriptSceneSON);
     }
-    // Los condicionados que no se cargaron (onlyWithCliParam) se conservan tal cual
+    // Los condicionados que no se cargaron (onlyWithCliParam / skipWithCliParam) se conservan tal cual
     for (auto &s : skippedProjectScripts) {
         cJSON *scriptJSON = cJSON_CreateObject();
         cJSON_AddStringToObject(scriptJSON, "name", s.name.c_str());
         cJSON_AddStringToObject(scriptJSON, "codeFile", s.codeFile.c_str());
         cJSON_AddStringToObject(scriptJSON, "typesFile", s.typesFile.c_str());
-        cJSON_AddStringToObject(scriptJSON, "onlyWithCliParam", s.cliParam.c_str());
+        if (!s.cliParam.empty()) cJSON_AddStringToObject(scriptJSON, "onlyWithCliParam", s.cliParam.c_str());
+        if (!s.skipParam.empty()) cJSON_AddStringToObject(scriptJSON, "skipWithCliParam", s.skipParam.c_str());
         cJSON_AddItemToArray(sceneScriptsArray, scriptJSON);
     }
     cJSON_AddItemToObject(root, "scripts", sceneScriptsArray);
@@ -518,6 +577,56 @@ void ProjectLoader::RemoveProjectScenes()
     for (auto &o: scripting->getProjectScenes()) {
         scripting->RemoveProjectScene(o);
     }
+}
+
+void ProjectLoader::ApplyScriptConditions(int &added, int &removed)
+{
+    added = removed = 0;
+    auto *scripting = Components::get()->Scripting();
+    auto &current = scripting->getProjectScripts();
+    std::vector<ScriptLUA*> rest(current.begin(), current.end());
+    auto takeByName = [&rest](const std::string &name) -> ScriptLUA* {
+        for (auto it = rest.begin(); it != rest.end(); ++it) {
+            if ((*it)->getName() == name) { ScriptLUA *s = *it; rest.erase(it); return s; }
+        }
+        return nullptr;
+    };
+    std::vector<ScriptLUA*> next, toStart, toDelete;
+    skippedProjectScripts.clear();
+    for (const auto &e : projectScriptEntries) {
+        const bool wanted = (e.cliParam.empty() || IsCliParamActive(e.cliParam)) && (e.skipParam.empty() || !IsCliParamActive(e.skipParam));
+        ScriptLUA *s = takeByName(e.name);
+        if (wanted) {
+            if (s == nullptr) {
+                s = new ScriptLUA(e.name, e.codeFile, e.typesFile);
+                if (s->getScriptFilename().empty()) { delete s; continue; }
+                toStart.push_back(s);
+                LOG_MESSAGE("[ProjectLoader] Script '%s' loaded (conditions changed)", e.name.c_str());
+            }
+            next.push_back(s);
+        } else {
+            skippedProjectScripts.push_back(e);
+            if (s != nullptr) {
+                toDelete.push_back(s);
+                LOG_MESSAGE("[ProjectLoader] Script '%s' unloaded (conditions changed)", e.name.c_str());
+            }
+        }
+    }
+    for (auto *s : rest) next.push_back(s);   // añadidos a mano en el editor, fuera del fichero de proyecto: se quedan al final
+
+    const bool running = scripting->isExecuting();
+    for (auto *s : toDelete) {
+        if (running) s->RunGlobal("onEnd");
+        delete s;
+    }
+    current = next;
+    scripting->rebuildScriptIndex();
+    for (auto *s : toStart) {
+        s->ReloadGlobals();
+        if (running) s->RunGlobal("onStart");
+    }
+    added = static_cast<int>(toStart.size());
+    removed = static_cast<int>(toDelete.size());
 }
 
 void ProjectLoader::RemoveProjectScripts()

@@ -7,6 +7,7 @@
  * Copyright (C) 2018-2026 Eduardo Rodríguez Álvarez
  * License: GNU General Public License v3.0 (see LICENSE)
  */
+#include "../../include/Render/CrowdLOD.h"
 #include "../../include/LUA/BrakezaLuaBridge.h"
 #include "../../include/Misc/AssetPaths.h"
 
@@ -100,6 +101,8 @@ void LUAIntegrationMeshes(sol::state &lua)
         "setIndexCurrentAnimation", &Mesh3DAnimation::setIndexCurrentAnimation,
         "setAnimationByName", &Mesh3DAnimation::setAnimationByName,
         "setAnimationSpeed", &Mesh3DAnimation::setAnimationSpeed,
+        "getAnimationSpeed", &Mesh3DAnimation::getAnimationSpeed,
+        "getIndexCurrentAnimation", &Mesh3DAnimation::getIndexCurrentAnimation,
         "isAnimationEnds", &Mesh3DAnimation::isAnimationEnds,
         "restartAnimation", &Mesh3DAnimation::restartAnimation,
         "getAnimationDuration", &Mesh3DAnimation::getAnimationDuration,
@@ -143,7 +146,43 @@ void LUAIntegrationMeshes(sol::state &lua)
             r["evaluated"] = st.evaluated; r["held"] = st.held;
             return r;
         };
+        // Poses en paralelo (Mesh3DAnimation::FlushDeferredPoses): para comparar con y sin
+        lod["isParallel"] = []() { return Mesh3DAnimation::parallelPoses; };
+        lod["setParallel"] = [](bool on) { Mesh3DAnimation::parallelPoses = on; };
         lua["AnimationLOD"] = lod;
+    }
+
+    // LOD por densidad (ver CrowdLOD.h): CrowdLOD.configure{enabled=true, range=3, enterNeighbors=6, exitNeighbors=4, interiorSectors=7,
+    // animDrop=1, crowdHz=8, geoDrop=1, keepPx=160}; stats() del último frame; CrowdLOD.info(obj) -> interior, vecinas, sectores
+    {
+        sol::table c = lua.create_table();
+        c["isEnabled"] = []() { return CrowdLOD::settings.enabled; };
+        c["setEnabled"] = [](bool on) { CrowdLOD::settings.enabled = on; };
+        c["configure"] = [](sol::table t) {
+            auto &s = CrowdLOD::settings;
+            if (auto v = t.get<sol::optional<bool>>("enabled")) s.enabled = *v;
+            if (auto v = t.get<sol::optional<float>>("range")) s.range = *v;
+            if (auto v = t.get<sol::optional<int>>("enterNeighbors")) s.enterNeighbors = *v;
+            if (auto v = t.get<sol::optional<int>>("exitNeighbors")) s.exitNeighbors = *v;
+            if (auto v = t.get<sol::optional<int>>("interiorSectors")) s.interiorSectors = *v;
+            if (auto v = t.get<sol::optional<int>>("animDrop")) s.animDrop = *v;
+            if (auto v = t.get<sol::optional<float>>("crowdHz")) s.crowdHz = *v;
+            if (auto v = t.get<sol::optional<int>>("geoDrop")) s.geoDrop = *v;
+            if (auto v = t.get<sol::optional<float>>("keepPx")) s.keepPx = *v;
+            CrowdLOD::Sanitize();
+        };
+        c["stats"] = [](sol::this_state ts) {
+            sol::state_view sv(ts);
+            const auto &st = CrowdLOD::stats;
+            sol::table r = sv.create_table();
+            r["agents"] = st.agents; r["interior"] = st.interior; r["animDropped"] = st.animDropped; r["geoDropped"] = st.geoDropped;
+            return r;
+        };
+        c["info"] = [](Object3D *o) -> std::tuple<bool, int, int> {
+            if (o == nullptr) return {false, 0, 0};
+            return {o->isCrowdInterior(), o->getCrowdNeighbors(), o->getCrowdSectorCount()};
+        };
+        lua["CrowdLOD"] = c;
     }
 
     // LOD de geometría global (ver GeometryLOD.h): GeometryLOD.configure{enabled=true, levels=4, px={220,110,50,25}, ratio={0.5,0.25,0.12,0.06}, maxError=0.05, minTriangles=300}

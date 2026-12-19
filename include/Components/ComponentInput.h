@@ -10,6 +10,7 @@
 #ifndef BRAKEDA3D_COMPONENTINPUT_H
 #define BRAKEDA3D_COMPONENTINPUT_H
 
+#include <tuple>
 #include <SDL2/SDL.h>
 #include <vector>
 #include "Component.h"
@@ -100,6 +101,12 @@ class ComponentInput : public Component
     bool keyDownEvent = false;
     bool leftClickConsumedByUI = false;
     bool wantCaptureKeyboard = false;
+    // Escritura de texto desde el juego (chat, IP...): mientras está activa, las teclas no llegan al resto del juego
+    bool textCapture = false;
+    std::string typedText;
+    int textBackspaces = 0;
+    bool textEnter = false;
+    bool textEscape = false;
     bool wantCaptureMouse = false;
 
     // Per-frame smoothing state for middle-button camera drag (deltas accumulated across SDL events,
@@ -209,6 +216,12 @@ public:
     void virtualMouseButton(int button, bool down);
     void virtualMouseWheel(int dy);
     void virtualKey(int scancode, bool down);
+    void virtualText(const std::string &text);
+    // Escritura de texto (ver textCapture). takeTextInput devuelve lo escrito desde la última llamada, cuántas veces se pulsó
+    // Retroceso y si se pulsó Intro o Escape, y lo vacía.
+    void setTextCapture(bool enabled);
+    [[nodiscard]] bool isTextCapture() const                        { return textCapture; }
+    std::tuple<std::string, int, bool, bool> takeTextInput();
     // Modo "mirar" del jugador automatico: la camara (WASD, Q/E, Z/C, flechas, rueda) responde tambien al teclado y la rueda reales
     void setVirtualMergeReal(bool enabled)          { mergeRealCamera = enabled; }
     [[nodiscard]] bool isMergeRealCamera() const    { return virtualMode && mergeRealCamera; }

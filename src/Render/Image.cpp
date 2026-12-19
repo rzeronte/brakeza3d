@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <cmath>
 #include <thread>
+#include <mutex>
 
 #include "../../include/Render/Image.h"
 #include "../../include/Brakeza.h"
@@ -146,8 +147,8 @@ void Image::DrawFlat(int pos_x, int pos_y, GLuint fbo) const
     SDL_Rect dstRect;
     dstRect.x = pos_x * windowWidth / Config::get()->screenWidth;
     dstRect.y = pos_y * windowHeight / Config::get()->screenHeight;
-    dstRect.w = surface->w * windowWidth / Config::get()->screenWidth;
-    dstRect.h = surface->h * windowHeight / Config::get()->screenHeight;
+    dstRect.w = width() * windowWidth / Config::get()->screenWidth;
+    dstRect.h = height() * windowHeight / Config::get()->screenHeight;
 
     Components::get()->Render()->getShaders()->shaderOGLImage->renderTexture(
         textureId,
@@ -173,6 +174,7 @@ void Image::LoadFromRaw(const unsigned int *texture, int w, int h)
 
 float Image::getAreaForVertices(const Vertex3D &A, const Vertex3D &B, const Vertex3D &C) const
 {
+    ensureCPUPixels();
     float tx0 = Tools::getXTextureFromUV(surface, A.u / (float) surface->w);
     float ty0 = Tools::getYTextureFromUV(surface, A.v / (float) surface->h);
 
@@ -190,6 +192,7 @@ float Image::getAreaForVertices(const Vertex3D &A, const Vertex3D &B, const Vert
 Color Image::getPixelColor(const int x, const int y) const
 {
     auto pixels = static_cast<uint32_t *>(this->pixels());
+    if (pixels == nullptr) return Color();
 
     const int index = y * this->surface->w + x;
 
@@ -206,6 +209,37 @@ void Image::MakeAutoOGLImage()
         return;
     }
     textureId = MakeOGLImage(surface, mipmaps);
+    if (releaseCPUAfterUpload) releaseCPUPixels();
+}
+
+void Image::setReleaseCPUAfterUpload(bool v)
+{
+    releaseCPUAfterUpload = v;
+    // Ya subida (otra peticion la cargo antes, o se pide de nuevo desde la cache): soltarla ya. Solo en el hilo principal,
+    // que es el que sube y lee texturas; si no, la soltara MakeAutoOGLImage
+    if (v && textureId != 0 && surface != nullptr && std::this_thread::get_id() == Brakeza::get()->getMainThreadId())
+        releaseCPUPixels();
+}
+
+void Image::releaseCPUPixels()
+{
+    if (surface == nullptr || textureId == 0) return;
+    cpuW = surface->w;
+    cpuH = surface->h;
+    SDL_FreeSurface(surface);
+    surface = nullptr;
+    cpuReleased = true;
+}
+
+void Image::ensureCPUPixels() const
+{
+    if (surface != nullptr || !cpuReleased) return;
+    static std::mutex reloadMutex;
+    std::lock_guard<std::mutex> lock(reloadMutex);
+    if (surface != nullptr) return;
+    LOG_MESSAGE("[Image] Pixels of '%s' were released after upload; reloading them from file", fileName.c_str());
+    surface = Tools::SafeIMGLoad(fileName);
+    if (surface != nullptr) cpuReleased = false;
 }
 
 void Image::setMipmaps(bool value)

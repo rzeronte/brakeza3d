@@ -138,6 +138,19 @@ class ComponentRender : public Component
     // Fase 4b: misma idea que opaqueQueue pero para el pase de picking (ShaderOGLColor). Mismo
     // ciclo de vida -- vive solo dentro de un frame.
     std::vector<PickingQueueEntry> pickingQueue;
+    // Pase de picking a demanda: solo se redibuja si el raton se movio, hay un boton pulsado, la camara cambio, se
+    // recreo el FBO o la imagen tiene ya PICKING_REFRESH_FRAMES frames o PICKING_MAX_AGE_MS (lo que hay bajo un raton
+    // quieto tambien se mueve: unidades andando, objetos que aparecen o se borran). Si no, el FBO de picking conserva
+    // la imagen anterior (no se limpia) y los clics la leen: con raton y camara quietos solo puede diferir en lo que se
+    // haya movido en ese intervalo, y nunca tiene mas de PICKING_MAX_AGE_MS.
+    static constexpr int PICKING_REFRESH_FRAMES = 4;
+    static constexpr uint64_t PICKING_MAX_AGE_MS = 100;
+    bool pickingPassThisFrame = true;
+    bool pickingPassForced = true;
+    int framesSincePicking = 0;
+    uint64_t lastPickingTicks = 0;
+    int lastPickingMouseX = -1, lastPickingMouseY = -1;
+    glm::mat4 lastPickingView = glm::mat4(0.0f);
     double pickingEnqueueSeconds = 0.0;   // CPU acumulada de EnqueuePicking en el frame (profiler: "PickingEnqueue")
 
     // Mesh3D con custom shaders (p.ej. WaterRTS) deben escribir su G-Buffer DESPUES del pase
@@ -285,6 +298,11 @@ public:
     // flipX: espeja la imagen en horizontal; tintR/G/B: multiplican la textura (1 = sin tinte). Solo en el camino por lotes (batchUIQuads).
     void DrawImage2DFromImageToFB(Image *img, int x, int y, int w, int h, const std::string &fb, float alpha = 1.0f,
                                   bool flipX = false, float tintR = 1.0f, float tintG = 1.0f, float tintB = 1.0f);
+    // Image rotated angleDeg degrees (clockwise on screen) around (x + w*pivotX, y + h*pivotY). (x,y,w,h) in window px.
+    // Goes through the UI batch (flushed right away when not batching), e.g. gauge needles in a widget.
+    void DrawImage2DRotatedToFB(Image *img, float x, float y, float w, float h, float angleDeg, float pivotX, float pivotY,
+                                const std::string &fb, float alpha = 1.0f, bool flipX = false,
+                                float tintR = 1.0f, float tintG = 1.0f, float tintB = 1.0f);
     // 9-slice: corners keep their size, edges stretch along one axis, center stretches both.
     // (x,y,w,h) in window px; slice L/T/R/B in IMAGE px; sliceScale = screen (window) px per image px.
     void DrawImage2DNineSliceToFB(Image *img, float x, float y, float w, float h,
@@ -354,6 +372,9 @@ public:
     void FlushEmissiveQueue();
     void DrawRenderQueue(std::vector<RenderQueueEntry> &queue);
     void EnqueuePicking(Mesh3D *o, bool useFeedbackBuffer, GLuint fbo);
+    void UpdatePickingPassNeeded();   // al principio del frame, tras capturar la entrada
+    [[nodiscard]] bool isPickingPassThisFrame() const { return pickingPassThisFrame; }
+    void requestPickingPass() { pickingPassForced = true; }   // contenido del FBO de picking invalido (p. ej. recreado)
     void FlushPickingQueue();
     void EnqueueObjectShaders(Mesh3D *o);
     void FlushObjectShaderQueue();

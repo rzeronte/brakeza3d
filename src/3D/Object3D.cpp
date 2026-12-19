@@ -125,6 +125,12 @@ void Object3D::RunScripts()
     const bool profileOn = profiler->isScriptDetailEnabled();
 
     for (auto &script: scripts) {
+        if (script->isExternalTick()) {
+            // ritmo externo: no se ejecuta aquí; si le toca, lo recoge su sistema central (ScriptTicks.take)
+            float dt = 0.0f;
+            if (script->PollExternalTick(dt)) ScriptLUA::pushExternalTick(script->getName(), this, dt);
+            continue;
+        }
         if (profileOn) {
             const std::string key = "[O] " + getName() + "/" + script->getName() + "_update";
             auto& sm = profiler->getScriptMeasures();
@@ -147,6 +153,24 @@ void Object3D::setScriptTickRate(int ticksPerSecond, const std::string &scriptNa
         if (script == nullptr) continue;
         if (!scriptName.empty() && script->getName() != scriptName) continue;
         script->setTickRate(ticksPerSecond);
+    }
+}
+
+void Object3D::setScriptTickPeriod(float seconds, const std::string &scriptName)
+{
+    for (auto *script : scripts) {
+        if (script == nullptr) continue;
+        if (!scriptName.empty() && script->getName() != scriptName) continue;
+        script->setTickPeriod(seconds);
+    }
+}
+
+void Object3D::setScriptExternalTick(const std::string &scriptName, bool v)
+{
+    for (auto *script : scripts) {
+        if (script == nullptr) continue;
+        if (!scriptName.empty() && script->getName() != scriptName) continue;
+        script->setExternalTick(v);
     }
 }
 
@@ -776,6 +800,7 @@ Object3D::~Object3D()
     Brakeza::get()->unregisterLiveObject(this);
     if (spatialSlot >= 0) Brakeza::get()->getSpatialIndex().unregister(this);
     if (crowdSlot >= 0) Brakeza::get()->getCrowd().remove(this);
+    if (unitSimSlot >= 0) Brakeza::get()->getUnitSim().remove(this);
 
     // Log con nombre + puntero: el SEH handler (main.cpp) imprime la direccion de memoria
     // exacta que causo un 0xC0000005 -- cruzarla contra este log identifica que objeto se

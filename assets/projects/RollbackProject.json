@@ -1,0 +1,53 @@
+{
+	"name":	"RollbackProject",
+	"description":	"Rollback netcode demo: two balls pushing each other, remote input predicted and corrected by rolling back (see RollbackDuel.lua)",
+	"gravity":	{
+		"x":	0,
+		"y":	-9.800000190734863,
+		"z":	0
+	},
+	"scripts":	[
+		{
+			"name":	"RollbackDuel",
+			"codeFile":	"../assets/scripts/Examples/Network/RollbackDuel.lua",
+			"typesFile":	"../assets/scripts/Examples/Network/RollbackDuel.json"
+		}
+	],
+	"scenes":	[],
+	"cli_params":	[
+		{
+			"name":	"netRole",
+			"type":	"string",
+			"default":	"host"
+		},
+		{
+			"name":	"netAddress",
+			"type":	"string",
+			"default":	"127.0.0.1"
+		},
+		{
+			"name":	"netPort",
+			"type":	"number",
+			"default":	27018
+		},
+		{
+			"name":	"netSeconds",
+			"type":	"number",
+			"default":	30
+		},
+		{
+			"name":	"netBot",
+			"type":	"string",
+			"default":	"false"
+		},
+		{
+			"name":	"inputDelay",
+			"type":	"number",
+			"default":	2
+		}
+	],
+	"resolution":	{
+		"width":	640,
+		"height":	360
+	}
+}

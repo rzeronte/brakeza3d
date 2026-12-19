@@ -14,6 +14,7 @@
 #include <cmath>
 #include "../../include/3D/Object3D.h"
 #include "../../include/3D/Vector3D.h"
+#include "../../include/Render/CrowdLOD.h"
 
 namespace {
 constexpr float PI_F = 3.14159265358979f;
@@ -34,6 +35,7 @@ uint32_t CrowdSolver::bucketOf(int cx, int cz)
 void CrowdSolver::add(Object3D *obj, float radius, int priority, uint32_t layer, uint32_t collidesWith)
 {
     if (obj == nullptr) return;
+    if (obj->unitSimSlot >= 0) return;   // agente de UnitSimGPU: la separacion la hace la GPU
     priority = std::clamp(priority, -1, CROWD_MAX_PRIORITY);
     if (obj->crowdSlot >= 0 && obj->crowdSlot < (int) agents.size() && agents[obj->crowdSlot].obj == obj) {
         Agent &a = agents[obj->crowdSlot];
@@ -114,12 +116,43 @@ bool CrowdSolver::getAvoidance(const Object3D *obj, float &x, float &z) const
     return true;
 }
 
+void CrowdSolver::setGroup(Object3D *obj, uint32_t group)
+{
+    if (!has(obj)) return;
+    Agent &a = agents[obj->crowdSlot];
+    a.group = group;
+    if (group == 0) a.alignX = a.alignZ = 0.0f;
+}
+
+bool CrowdSolver::getAlignment(const Object3D *obj, float &x, float &z) const
+{
+    x = z = 0.0f;
+    if (!cfg.enabled || !has(obj)) return false;
+    const Agent &a = agents[obj->crowdSlot];
+    x = a.alignX; z = a.alignZ;
+    return true;
+}
+
 static constexpr float kMaxBrakePerSec = 14.0f;   // u/s2: como unitDecel de las unidades
+
+int CrowdSolver::exportHazards(std::vector<float> &out, int maxCount) const
+{
+    out.clear();
+    if (!cfg.hazardEnabled) return 0;
+    const int n = std::min((int) hazards.size(), maxCount);
+    out.reserve((size_t) n * 8);
+    for (int i = 0; i < n; ++i) {
+        const HazardWork &h = hazards[i];
+        out.insert(out.end(), { h.x, h.z, h.hx, h.hz, h.halfL, h.halfW, h.speed, 0.0f });
+    }
+    return n;
+}
 
 void CrowdSolver::step(float dt)
 {
     const auto t0 = std::chrono::steady_clock::now();
     stats = Stats{};
+    hazards.clear();
     if (!cfg.enabled || agents.empty() || dt <= 0.0f) return;
 
     // ── Agentes activos ────────────────────────────────────────────────────────────────────────
@@ -127,7 +160,7 @@ void CrowdSolver::step(float dt)
     hazards.clear();
     float maxRadius = 0.1f;
     for (Agent &a : agents) {
-        if (a.obj->isRemoved() || !a.obj->isEnabled()) { a.hasLast = false; continue; }
+        if (a.obj->isRemoved() || !a.obj->isEnabled()) { a.hasLast = false; a.alignX = a.alignZ = 0.0f; continue; }
         const Vertex3D &p = a.obj->getPosition();
         if (a.hazard) {
             // Amenaza: velocidad medida (donde el script la dejó frente a donde estaba), rumbo = su velocidad si se mueve de verdad
@@ -160,13 +193,15 @@ void CrowdSolver::step(float dt)
             prio = std::clamp(prio, 0, CROWD_MAX_PRIORITY);
         }
         work.push_back({ a.obj, p.x, p.z, p.x, p.z, a.radius, MASS_BY_PRIORITY[prio], a.layer, a.collidesWith, svx, svz });
+        work.back().group = a.group;
         maxRadius = std::max(maxRadius, a.radius);
     }
     const int n = (int) work.size();
     stats.agents = n;
     stats.hazards = (int) hazards.size();
     if (n < 2 && hazards.empty()) {
-        for (Work &w : work) { Agent &ag = agents[w.obj->crowdSlot]; ag.avoidX = ag.avoidZ = 0.0f; ag.lastX = w.ox; ag.lastZ = w.oz; ag.hasLast = true; }
+        for (Work &w : work) { w.obj->crowdInterior = false; w.obj->crowdNeighbors = 0; w.obj->crowdSectors = 0; }
+        for (Work &w : work) { Agent &ag = agents[w.obj->crowdSlot]; ag.avoidX = ag.avoidZ = 0.0f; ag.alignX = ag.alignZ = 0.0f; ag.lastX = w.ox; ag.lastZ = w.oz; ag.hasLast = true; }
         return;
     }
 
@@ -326,6 +361,95 @@ void CrowdSolver::step(float dt)
         }
     } else {
         for (Work &w : work) { Agent &ag = agents[w.obj->crowdSlot]; ag.avoidX = ag.avoidZ = 0.0f; }
+    }
+
+    // ── Alineación: media de la velocidad de los vecinos del mismo grupo que se mueven (sin uno mismo), por alignWeight ──────
+    if (cfg.alignWeight > 0.0f && cfg.alignRange > 0.0f) {
+        const float cellL = std::max(cfg.alignRange, 0.5f);
+        const float invL = 1.0f / cellL;
+        const float r2 = cfg.alignRange * cfg.alignRange;
+        build(invL);
+        for (int i = 0; i < n; ++i) {
+            const Work &wi = work[i];
+            Agent &ag = agents[wi.obj->crowdSlot];
+            ag.alignX = ag.alignZ = 0.0f;
+            if (wi.group == 0) continue;
+            float sx = 0.0f, sz = 0.0f;
+            int cnt = 0;
+            const int cx = (int) std::floor(wi.x * invL), cz = (int) std::floor(wi.z * invL);
+            uint32_t seen[9];
+            int nSeen = 0;
+            for (int dz = -1; dz <= 1; ++dz) {
+                for (int dx = -1; dx <= 1; ++dx) {
+                    const uint32_t b = bucketOf(cx + dx, cz + dz);
+                    bool dup = false;
+                    for (int s = 0; s < nSeen; ++s) if (seen[s] == b) { dup = true; break; }
+                    if (dup) continue;
+                    seen[nSeen++] = b;
+                    for (uint32_t k = bucketStart[b]; k < bucketStart[b + 1]; ++k) {
+                        const int j = (int) order[k];
+                        if (j == i) continue;
+                        const Work &wj = work[j];
+                        if (wj.group != wi.group) continue;
+                        if (wj.vx * wj.vx + wj.vz * wj.vz <= 0.01f) continue;
+                        const float px = wj.x - wi.x, pz = wj.z - wi.z;
+                        if (px * px + pz * pz > r2) continue;
+                        sx += wj.vx; sz += wj.vz; ++cnt;
+                    }
+                }
+            }
+            if (cnt > 0) { ag.alignX = sx / (float) cnt * cfg.alignWeight; ag.alignZ = sz / (float) cnt * cfg.alignWeight; }
+        }
+    } else {
+        for (Work &w : work) { Agent &ag = agents[w.obj->crowdSlot]; ag.alignX = ag.alignZ = 0.0f; }
+    }
+
+    // ── LOD por densidad (ver CrowdLOD.h): vecinas a menos de `range` (todas las capas: es lo que se VE apiñado) y en cuántos
+    //    de los 8 sectores de 45 grados alrededor hay alguna. Interior = muchas vecinas y rodeado. Solo marca el objeto; el render decide.
+    if (CrowdLOD::settings.enabled) {
+        const CrowdLODSettings &dc = CrowdLOD::settings;
+        const float cellD = dc.range;
+        const float invD = 1.0f / cellD;
+        const float r2 = cellD * cellD;
+        build(invD);
+        for (int i = 0; i < n; ++i) {
+            const Work &wi = work[i];
+            const int cx = (int) std::floor(wi.x * invD), cz = (int) std::floor(wi.z * invD);
+            int count = 0;
+            uint8_t sectors = 0;
+            uint32_t seen[9];
+            int nSeen = 0;
+            for (int dz = -1; dz <= 1; ++dz) {
+                for (int dx = -1; dx <= 1; ++dx) {
+                    const uint32_t b = bucketOf(cx + dx, cz + dz);
+                    bool dup = false;
+                    for (int s = 0; s < nSeen; ++s) if (seen[s] == b) { dup = true; break; }
+                    if (dup) continue;
+                    seen[nSeen++] = b;
+                    for (uint32_t k = bucketStart[b]; k < bucketStart[b + 1]; ++k) {
+                        const int j = (int) order[k];
+                        if (j == i) continue;
+                        const float px = work[j].x - wi.x, pz = work[j].z - wi.z;
+                        const float d2 = px * px + pz * pz;
+                        if (d2 > r2 || d2 < 1e-6f) continue;
+                        ++count;
+                        // Octante sin trigonometría: cuadrante por signos y mitad por |x| frente a |z|
+                        const int q = (px >= 0.0f ? 0 : 1) | (pz >= 0.0f ? 0 : 2);
+                        const int half = std::fabs(px) >= std::fabs(pz) ? 0 : 1;
+                        sectors |= (uint8_t) (1u << (q * 2 + half));
+                    }
+                }
+            }
+            int nSec = 0;
+            for (int s = 0; s < 8; ++s) nSec += (sectors >> s) & 1;
+            Object3D *o = wi.obj;
+            o->crowdNeighbors = count;
+            o->crowdSectors = sectors;
+            if (!o->crowdInterior) o->crowdInterior = count >= dc.enterNeighbors && nSec >= dc.interiorSectors;
+            else o->crowdInterior = count >= dc.exitNeighbors && nSec >= dc.interiorSectors - 2;
+            ++CrowdLOD::statsCur.agents;
+            if (o->crowdInterior) ++CrowdLOD::statsCur.interior;
+        }
     }
 
     // ── Huida de amenazas (coches): el solver aparta por su cuenta lateralmente a quien va a ser alcanzado ──────────────
@@ -549,14 +673,24 @@ std::vector<int> CrowdSolver::assignSlots(const std::vector<Slot> &from, const s
     std::vector<int> result(n, -1);
     if (n == 0 || m == 0) return result;
 
+    // Voraz global: los pares unidad-puesto mas cortos primero. Con grupos grandes ordenar los n*m pares era lo caro (1000 unidades: un
+    // millon de pares, ~75 ms en un solo frame al dar la orden). Cada unidad aporta solo sus CANDIDATES puestos mas cercanos; las pocas que
+    // se quedan sin puesto porque se los quitaron todos toman despues el libre mas cercano. Por debajo de EXACT_PAIRS, todos los pares.
+    constexpr size_t EXACT_PAIRS = 40000;
+    constexpr int CANDIDATES = 24;
     struct Pair { float d2; int i, j; };
     std::vector<Pair> pairs;
-    pairs.reserve((size_t) n * (size_t) m);
+    const bool exact = (size_t) n * (size_t) m <= EXACT_PAIRS;
+    const int k = exact ? m : std::min(m, CANDIDATES);
+    pairs.reserve((size_t) n * (size_t) k);
+    std::vector<Pair> row((size_t) m);
     for (int i = 0; i < n; ++i) {
         for (int j = 0; j < m; ++j) {
             const float dx = from[i].x - slots[j].x, dz = from[i].z - slots[j].z;
-            pairs.push_back({ dx * dx + dz * dz, i, j });
+            row[j] = { dx * dx + dz * dz, i, j };
         }
+        if (k < m) std::nth_element(row.begin(), row.begin() + k, row.end(), [](const Pair &a, const Pair &b) { return a.d2 < b.d2; });
+        pairs.insert(pairs.end(), row.begin(), row.begin() + k);
     }
     std::sort(pairs.begin(), pairs.end(), [](const Pair &a, const Pair &b) { return a.d2 < b.d2; });
     std::vector<char> usedSlot(m, 0);
@@ -566,6 +700,21 @@ std::vector<int> CrowdSolver::assignSlots(const std::vector<Slot> &from, const s
         if (result[p.i] >= 0 || usedSlot[p.j]) continue;
         result[p.i] = p.j;
         usedSlot[p.j] = 1;
+        --left;
+    }
+    for (int i = 0; i < n && left > 0; ++i) {
+        if (result[i] >= 0) continue;
+        int best = -1;
+        float bestD = 0.0f;
+        for (int j = 0; j < m; ++j) {
+            if (usedSlot[j]) continue;
+            const float dx = from[i].x - slots[j].x, dz = from[i].z - slots[j].z;
+            const float d2 = dx * dx + dz * dz;
+            if (best < 0 || d2 < bestD) { best = j; bestD = d2; }
+        }
+        if (best < 0) break;
+        result[i] = best;
+        usedSlot[best] = 1;
         --left;
     }
     return result;

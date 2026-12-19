@@ -24,6 +24,13 @@ Image* ImageCache::getOrLoad(const FilePath::ImageFile& path)
     return cached.get();
 }
 
+Image* ImageCache::getOrLoadMaterial(const FilePath::ImageFile& path)
+{
+    Image *img = getOrLoad(path);
+    if (img != nullptr) img->setReleaseCPUAfterUpload(true);
+    return img;
+}
+
 void ImageCache::release(const FilePath::ImageFile& path)
 {
     removeInternal(normalizePath(path));
@@ -44,7 +51,7 @@ size_t ImageCache::getMemoryUsage() const
     size_t total = 0;
     forEach([&total](const std::string&, std::shared_ptr<void> ptr) {
         auto* img = static_cast<Image*>(ptr.get());
-        if (img && img->isLoaded() && img->getSurface()) {
+        if (img && img->isLoaded() && img->hasCPUPixels()) {
             auto* surface = img->getSurface();
             total += static_cast<size_t>(surface->format->BytesPerPixel) *
                      static_cast<size_t>(surface->w) *

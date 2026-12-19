@@ -84,6 +84,9 @@
 			"path":	"../assets/scenes/Examples/ParticlesAndCrowds/ParticleTest.json"
 		},
 		{
+			"path":	"../assets/scenes/Examples/ParticlesAndCrowds/NuclearExplosion.json"
+		},
+		{
 			"path":	"../assets/scenes/Examples/ParticlesAndCrowds/SwarmBoidsTest.json"
 		},
 		{

@@ -58,6 +58,7 @@ public:
     std::string SCRIPTS_FOLDER        = ASSETS_FOLDER + "scripts/";
     std::string PROJECTS_FOLDER       = ASSETS_FOLDER + "projects/";
     std::string SCENES_FOLDER         = ASSETS_FOLDER + "scenes/";
+    std::string NET_LOGS_FOLDER       = ROOT_FOLDER + "logs/net/";      // volcados de desync y replays de red
     std::string CUSTOM_SHADERS_FOLDER = ASSETS_FOLDER + "shaders/";
     std::string UI_WIDGETS_FOLDER     = ASSETS_FOLDER + "ui/";
     std::string SCREENSHOTS_FOLDER    = ASSETS_FOLDER + "screenshots/";
@@ -371,6 +372,9 @@ public:
         std::string project;
         float exitAfterSeconds = 0.0f; // <= 0 => disabled. Generic watchdog, no project semantics.
         std::map<std::string, std::string> rawParams; // from repeated --set key=value, unvalidated
+        float netLagMs = 0.0f;      // --net-lag: latencia añadida al RTT por el NetConditioner (0 = nada)
+        float netJitterMs = 0.0f;   // --net-jitter
+        float netLossPct = 0.0f;    // --net-loss: 0..100
     };
 
     // Resolved value of one project-declared "cli_params" entry (assets/projects/*.json).

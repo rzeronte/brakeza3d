@@ -12,8 +12,42 @@
 #include <chrono>
 #include <iostream>
 
+// Web sin hilos (Emscripten sin -pthread): no hay workers. Los trabajos se quedan en la cola y los ejecuta el hilo
+// principal al principio de cada frame, en processMainThreadCallbacks(), con un presupuesto de tiempo para no congelar
+// la pestaña. Así el orden (trabajo -> callback en el hilo principal) es el mismo que en escritorio.
+#if defined(__EMSCRIPTEN__) && !defined(__EMSCRIPTEN_PTHREADS__)
+#define BZ_THREADPOOL_INLINE 1
+#endif
+
+bool ThreadPool::runOneQueuedTaskInline()
+{
+    std::shared_ptr<ThreadJobBase> job;
+    {
+        std::unique_lock<std::mutex> lock(queueMutex);
+        if (tasks.empty()) return false;
+        job = std::move(tasks.front());
+        tasks.pop();
+    }
+    cont++;
+    activeTasks++;
+    try {
+        job->function();
+        job->callback();
+    } catch (const std::exception& e) {
+        std::cerr << "[ThreadPool] Job exception: " << e.what() << std::endl;
+    } catch (...) {
+        std::cerr << "[ThreadPool] Job unknown exception" << std::endl;
+    }
+    activeTasks--;
+    return true;
+}
+
 void ThreadPool::spawnWorkers(size_t n)
 {
+#ifdef BZ_THREADPOOL_INLINE
+    (void) n;
+    return;
+#endif
     for (size_t i = 0; i < n; ++i) {
         workers.emplace_back([this] {
             BZ_THREAD_NAME("ThreadPool worker");
@@ -135,7 +169,9 @@ std::shared_ptr<ThreadJobBase> ThreadPool::makeMainThreadCallbackWrapper(
                     job->deferred = false;
                     *wasDeferred = true;
                     if (jobEpoch != epoch.load()) return; // escena reiniciada: descartar
+#ifndef BZ_THREADPOOL_INLINE
                     std::this_thread::sleep_for(std::chrono::milliseconds(2));
+#endif
                     {
                         std::unique_lock<std::mutex> lock(queueMutex);
                         if (jobEpoch != epoch.load()) return;
@@ -156,7 +192,11 @@ std::shared_ptr<ThreadJobBase> ThreadPool::makeMainThreadCallbackWrapper(
                     if (stop.load() || jobEpoch != epoch.load()) return;
 
                     std::unique_lock<std::mutex> callbackLock(callbackMutex);
+#ifdef BZ_THREADPOOL_INLINE
+                    if (true) {     // sin hilos nadie más drenaría la cola: esperar aquí sería un bloqueo
+#else
                     if (mainThreadCallbacks.size() < maxEnqueuedCallbacks) {
+#endif
                         mainThreadCallbacks.push([this, job, jobEpoch]() {
                             if (jobEpoch != epoch.load()) return; // comprobacion final justo antes de ejecutar
                             job->callback();
@@ -177,6 +217,16 @@ std::shared_ptr<ThreadJobBase> ThreadPool::makeMainThreadCallbackWrapper(
 }
 
 void ThreadPool::processMainThreadCallbacks() {
+#ifdef BZ_THREADPOOL_INLINE
+    // Hasta ~12 ms de trabajos por frame (los aplazados se reencolan solos y salen en otro frame)
+    {
+        const auto start = std::chrono::steady_clock::now();
+        size_t budget = getPendingTasks();
+        while (budget-- > 0 && runOneQueuedTaskInline()) {
+            if (std::chrono::steady_clock::now() - start > std::chrono::milliseconds(12)) break;
+        }
+    }
+#endif
     std::unique_lock<std::mutex> lock(callbackMutex);
 
     size_t processed = 0;
@@ -223,6 +273,10 @@ int ThreadPool::getActiveTasks() const {
 }
 
 void ThreadPool::waitAll() {
+#ifdef BZ_THREADPOOL_INLINE
+    while (runOneQueuedTaskInline()) {}
+    return;
+#endif
     while (getPendingTasks() > 0 || getActiveTasks() > 0) {
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
     }

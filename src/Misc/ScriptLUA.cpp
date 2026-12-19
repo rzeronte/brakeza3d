@@ -21,6 +21,7 @@
 #include "../../include/Misc/Tools.h"
 #include "../../include/Misc/ToolsJSON.h"
 #include "../../include/Cache/ScriptDataCache.h"
+#include "../../include/Render/Profiler.h"
 
 std::map<std::string, LUATypeInfo> LUADataTypesMapping = {
     {"int", {LUADataType::INT, "int" }},
@@ -137,12 +138,79 @@ void ScriptLUA::InitEnvironment(sol::environment &environment)
 //     saltaba: se perdían colisiones y el onEnd).
 //   · Al ejecutarse, el script ve en Brakeza:getDeltaTime() el tiempo transcurrido desde su
 //     ejecución anterior (tickDelta), no el del frame: si no, lo que integra con dt iba más lento.
+namespace {
+    std::unordered_map<std::string, std::vector<std::pair<Object3D *, float>>> &externalTickQueues()
+    {
+        static std::unordered_map<std::string, std::vector<std::pair<Object3D *, float>>> q;
+        return q;
+    }
+}
+
+bool ScriptLUA::PollExternalTick(float &dt) const
+{
+    if (paused) return false;
+    if (ticksPerSecond <= 0) { dt = Brakeza::get()->getDeltaTime(); tickedThisFrame = true; return true; }
+    if (!ShouldTick("onUpdate")) return false;
+    dt = tickDelta;
+    return true;
+}
+
+namespace {
+    // Se reserva y no se libera: un sol::protected_function destruido tras cerrar el estado Lua (al salir) rompe el proceso.
+    // Se vacía al parar los scripts (ClearExternalHandlers), con el estado Lua aún vivo.
+    std::map<std::string, sol::protected_function> &externalHandlers()
+    {
+        static auto *h = new std::map<std::string, sol::protected_function>();
+        return *h;
+    }
+}
+
+void ScriptLUA::setExternalHandler(const std::string &scriptName, const sol::protected_function &fn)
+{
+    if (fn.valid()) externalHandlers()[scriptName] = fn; else externalHandlers().erase(scriptName);
+}
+
+void ScriptLUA::ClearExternalHandlers()
+{
+    externalHandlers().clear();
+}
+
+void ScriptLUA::RunExternalHandlers()
+{
+    // En el perfil sale como "[G] <script> (central)": los "[O] objeto/<script>" de cada unidad ya no existen
+    auto *profiler = Profiler::get();
+    const bool profileOn = profiler->isScriptDetailEnabled();
+    auto &sm = profiler->getScriptMeasures();
+    for (auto &h : externalHandlers()) {
+        if (!h.second.valid()) continue;
+        const std::string key = "[G] " + h.first + " (central)_update";
+        if (profileOn) Profiler::StartMeasure(sm, key);
+        auto r = h.second();
+        if (profileOn) Profiler::EndMeasure(sm, key);
+        if (!r.valid()) { sol::error err = r; LOG_ERROR("[ScriptLUA] external tick handler '%s': %s", h.first.c_str(), err.what()); }
+    }
+}
+
+void ScriptLUA::pushExternalTick(const std::string &scriptName, Object3D *obj, float dt)
+{
+    externalTickQueues()[scriptName].emplace_back(obj, dt);
+}
+
+std::vector<std::pair<Object3D *, float>> ScriptLUA::takeExternalTicks(const std::string &scriptName)
+{
+    std::vector<std::pair<Object3D *, float>> out;
+    auto &q = externalTickQueues();
+    auto it = q.find(scriptName);
+    if (it != q.end()) out.swap(it->second);
+    return out;
+}
+
 bool ScriptLUA::ShouldTick(const std::string& func) const
 {
     if (ticksPerSecond <= 0) return true;
     if (func == "onUpdate") {
         tickAccumulator += Brakeza::get()->getDeltaTime();
-        const float interval = 1.0f / static_cast<float>(ticksPerSecond);
+        const float interval = tickPeriod > 0.0f ? tickPeriod : 1.0f / static_cast<float>(ticksPerSecond);
         tickedThisFrame = tickAccumulator >= interval;
         if (tickedThisFrame) {
             tickDelta       = tickAccumulator;

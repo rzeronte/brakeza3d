@@ -65,6 +65,12 @@ protected:
     int spatialSlot = -1;
     // Resolución de solapes (ver CrowdSolver): posición en su lista de agentes (-1 = no es agente). Solo la toca CrowdSolver.
     int crowdSlot = -1;
+    // Simulacion de masas en GPU (ver UnitSimGPU): hueco en sus buffers (-1 = no es agente). Solo lo toca UnitSimGPU.
+    int unitSimSlot = -1;
+    // LOD por densidad (ver CrowdLOD.h): vecinas contadas en el último step, sectores ocupados (máscara de 8) y si está dentro de un grupo
+    int crowdNeighbors = 0;
+    uint8_t crowdSectors = 0;
+    bool crowdInterior = false;
     // Carpeta organizativa de su escena (Scene::folders, solo editor). 0 = sin carpeta.
     int folderId = 0;
     bool multiScene = false;
@@ -72,6 +78,10 @@ protected:
     Scene *scene = nullptr;
     bool enableLights = true;
     bool selectable = true;
+    // false: no se dibuja en el pase de picking (seleccion con el raton, hover, clic sobre submallas). Para geometria que
+    // nunca se clica (decoracion, farolas, ventanas): con MOUSE_CLICK_SELECT_OBJECT3D activo todo lo visible se pintaba
+    // dos veces por frame
+    bool pickable = true;
     bool highlighted = false;
     Color highlightColor;
     // Flash: tinte translúcido de TODO el objeto (como el de los edificios seleccionados), pensado para confirmar órdenes (parpadeo rojo).
@@ -172,17 +182,26 @@ public:
     [[nodiscard]] bool isVisibleInFrustum() const                       { return visibleInFrustum; }
     void setVisibleInFrustum(bool value)                                { visibleInFrustum = value; }
     [[nodiscard]] bool isRenderHidden() const                           { return renderHidden; }
+    [[nodiscard]] bool isCrowdInterior() const                          { return crowdInterior; }
+    [[nodiscard]] int getCrowdNeighbors() const                         { return crowdNeighbors; }
+    [[nodiscard]] int getCrowdSectorCount() const                       { int c = 0; for (int i = 0; i < 8; ++i) c += (crowdSectors >> i) & 1; return c; }
     void setRenderHidden(bool value)                                    { renderHidden = value; }
     // Ritmo de onUpdate/postUpdate de los scripts de este objeto (veces por segundo; 0 = cada frame). scriptName vacio = todos los scripts.
     // Solo afecta a los scripts ya enganchados (no a los pendientes de carga asincrona): quien lo use debe reaplicarlo de vez en cuando.
     void setScriptTickRate(int ticksPerSecond, const std::string &scriptName = "");
+    // Igual, con el intervalo en segundos (ritmos por debajo de 1 Hz). seconds <= 0 = cada frame.
+    void setScriptTickPeriod(float seconds, const std::string &scriptName = "");
     [[nodiscard]] int getScriptTickRate(const std::string &scriptName = "") const;
+    // Ritmo externo (ScriptLUA::setExternalTick): el script no corre onUpdate por objeto; lo ejecuta un sistema central desde la cola
+    void setScriptExternalTick(const std::string &scriptName, bool v);
     [[nodiscard]] uint32_t getSpatialMask() const                       { return spatialMask; }
     [[nodiscard]] int getFolderId() const                               { return folderId; }
     void setFolderId(int id)                                            { folderId = id; }
     [[nodiscard]] bool &isEnabled()                                     { return enabled; }
     [[nodiscard]] bool isSelectable() const                             { return selectable; }
     void setSelectable(bool value)                                      { selectable = value; }
+    [[nodiscard]] bool isPickable() const                               { return pickable; }
+    void setPickable(bool value)                                        { pickable = value; }
     [[nodiscard]] bool isHighlighted() const                            { return highlighted; }
     [[nodiscard]] Color getHighlightColor() const                       { return highlightColor; }
     void setHighlight(float r, float g, float b, float a)               { highlighted = true; highlightColor = Color(r, g, b, a); }
@@ -227,6 +246,7 @@ public:
     friend class Object3DSerializer;
     friend class SpatialIndex;
     friend class CrowdSolver;
+    friend class UnitSimGPU;
 public:
     // Diagnostico de saltos de posicion (ProfilerLua.setJumpTrace): si setPosition() mueve a un objeto cuyo nombre contiene
     // debugJumpFilter mas de debugJumpThreshold unidades (XZ) de golpe, escribe en stdout quien lo hizo (traceback de Lua, o

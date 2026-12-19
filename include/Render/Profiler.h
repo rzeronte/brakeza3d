@@ -26,6 +26,9 @@ struct Measure {
     // Solo scripts (claves _update): ejecuciones reales de onUpdate por segundo y el
     // ticks_per_second configurado (0 = cada frame, -1 = desconocido). Ver Profiler::CountTick.
     int configuredTps = -1;
+    // Memoria de Lua asignada dentro del ultimo Start/EndMeasure (KB; solo con Profiler::trackLuaAlloc, ProfilerLua.setTrackLuaAlloc)
+    double luaKBStart = 0.0;
+    double luaKB = 0.0;
     int tickCount = 0;
     double tickWindowStart = 0.0;
     float measuredTps = 0.0f;
@@ -65,6 +68,7 @@ class Profiler
 
     bool enable = false;
     static inline bool measuring = true;
+    static inline bool trackLuaAlloc = false;   // KB de Lua por medida: medir basura por script (con el recolector parado en la ventana)
     bool scriptDetailEnabled = false;
     bool gpuTimingEnabled = false;
 
@@ -117,11 +121,20 @@ public:
     [[nodiscard]] bool isEnabled() const;
     [[nodiscard]] bool isScriptDetailEnabled() const;
     void setScriptDetailEnabled(bool v);
+    static void setTrackLuaAlloc(bool v) { trackLuaAlloc = v; }
+    static double LuaKB();   // memoria de Lua en uso (KB)
     void incrementFboChanges();
     void incrementProgramChanges();
     void incrementDrawCall(GLenum mode, GLsizei count, GLsizei instanceCount = 1, const char *site = nullptr);
     void setDrawScopeComponent(const std::string &scope) { if (countDrawCalls) drawScopeComponent = scope; }
     [[nodiscard]] const std::unordered_map<std::string, int>& getLastDrawCallsBySource() const { return lastDrawCallsBySource; }
+    // Desglose por objeto (con countDrawCalls y countDrawCallsByObject): clave "etapa | sitio | objeto". Quien dibuja fija el
+    // objeto con setDrawObject() alrededor de sus glDraw* (colas del G-Buffer, máscara de superficie, sombras, transparentes).
+    static inline bool countDrawCallsByObject = false;
+    static inline const std::string* drawObjectName = nullptr;
+    static inline std::unordered_map<std::string, int> drawCallsByObject;
+    static inline std::unordered_map<std::string, int> lastDrawCallsByObject;
+    static void setDrawObject(const std::string* name) { drawObjectName = name; }
     [[nodiscard]] int getLastDrawCalls() const;
     void setCountDrawCalls(bool v) { countDrawCalls = v; }   // Lua: ProfilerLua.setCountDrawCalls
     [[nodiscard]] int getLastTriangles() const;
@@ -147,8 +160,9 @@ public:
     // Deben anidarse como las zonas normales: End(name) cierra también las abiertas por encima de name.
     static void ZoneBegin(const std::string& name);
     static void ZoneEnd(const std::string& name);
-    // Zona abierta sin nombre y nombrada al cerrar (SectionTimer.lua: el nombre solo se conoce en stop()). ZoneEndNamed cierra la de arriba.
-    static void ZoneBeginAnon();
+    // Zona de SectionTimer.lua: con nombre, su origen en Tracy lleva ese nombre (una fila por sección en estadísticas); vacío = se nombra
+    // al cerrar con ZoneEndNamed, que cierra la de arriba.
+    static void ZoneBeginAnon(const std::string& name = std::string());
     static void ZoneEndNamed(const std::string& name);
     [[nodiscard]] static bool TracyConnected();   // hay un visor Tracy conectado (siempre false sin BRAKEZA_TRACY)
     void StartGpuMeasure(const std::string& name);

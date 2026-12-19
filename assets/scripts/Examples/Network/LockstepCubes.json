@@ -1,0 +1,7 @@
+{
+	"codeFile":	"../assets/scripts/Examples/Network/LockstepCubes.lua",
+	"typesFile":	"../assets/scripts/Examples/Network/LockstepCubes.json",
+	"name":	"LockstepCubes",
+	"type":	"Global",
+	"types":	[]
+}

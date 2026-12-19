@@ -33,6 +33,7 @@ void ComponentInput::preUpdate()
 
     wantCaptureKeyboard = Config::get()->ENABLE_IMGUI && ImGui::GetIO().WantCaptureKeyboard;
     wantCaptureMouse    = Config::get()->ENABLE_IMGUI && ImGui::GetIO().WantCaptureMouse;
+    if (textCapture) wantCaptureKeyboard = true;   // y sigue así el resto de la trama en que se apague
 
     ResetKeyboardMapping();
     ResetMouseMapping();
@@ -388,8 +389,17 @@ std::vector<SDL_Event> ComponentInput::takeVirtualEvents()
     return out;
 }
 
+#ifdef __EMSCRIPTEN__
+// En el navegador un frame puede tardar más que un clic: la pulsación y la suelta llegan en la misma tanda de
+// eventos y SDL_GetMouseState ya dice "suelto" al leerlo. Se recuerda la pulsación para que cuente en ese frame.
+static bool webLeftDownThisFrame = false;
+#endif
+
 void ComponentInput::UpdateMouseStates(SDL_Event *event)
 {
+#ifdef __EMSCRIPTEN__
+    if (event->type == SDL_MOUSEBUTTONDOWN && event->button.button == SDL_BUTTON_LEFT) webLeftDownThisFrame = true;
+#endif
     if (event->type == SDL_MOUSEWHEEL) {
         mouseWheelY = event->wheel.y;
     }
@@ -468,6 +478,11 @@ void ComponentInput::ResetMouseMapping()
         mouseMiddleButton = true;
     }
 
+#ifdef __EMSCRIPTEN__
+    const bool webLeftDown = webLeftDownThisFrame;
+    webLeftDownThisFrame = false;
+#endif
+
     if (Config::get()->ENABLE_IMGUI && ImGui::GetIO().WantCaptureMouse) {
         return;
     }
@@ -482,6 +497,9 @@ void ComponentInput::ResetMouseMapping()
     if (!mouseButtonsSuspended && (mouseButtons & SDL_BUTTON_LMASK) != 0) {
         mouseLeftButton = true;
     }
+#ifdef __EMSCRIPTEN__
+    if (webLeftDown && !mouseButtonsSuspended) mouseLeftButton = true;
+#endif
 
     if (!mouseButtonsSuspended && (mouseButtons & SDL_BUTTON_RMASK) != 0) {
         mouseRightButton = true;
@@ -717,8 +735,59 @@ bool ComponentInput::isCharFirstEventDown(const char *character)
     return it != keyboardEvents.end() && it->second;
 }
 
+void ComponentInput::setTextCapture(bool enabled)
+{
+    if (textCapture == enabled) return;
+    textCapture = enabled;
+    typedText.clear();
+    textBackspaces = 0;
+    textEnter = textEscape = false;
+    if (enabled) {
+        wantCaptureKeyboard = true;
+        SDL_StartTextInput();
+    }
+}
+
+std::tuple<std::string, int, bool, bool> ComponentInput::takeTextInput()
+{
+    std::tuple<std::string, int, bool, bool> out{ typedText, textBackspaces, textEnter, textEscape };
+    typedText.clear();
+    textBackspaces = 0;
+    textEnter = textEscape = false;
+    return out;
+}
+
+void ComponentInput::virtualText(const std::string &text)
+{
+    if (!virtualMode) return;
+    // Un SDL_TEXTINPUT lleva como mucho 31 bytes: se trocea sin partir caracteres UTF-8
+    size_t i = 0;
+    while (i < text.size()) {
+        size_t n = std::min<size_t>(SDL_TEXTINPUTEVENT_TEXT_SIZE - 1, text.size() - i);
+        while (n > 0 && i + n < text.size() && (static_cast<unsigned char>(text[i + n]) & 0xC0) == 0x80) n--;
+        if (n == 0) break;
+        SDL_Event e;
+        SDL_zero(e);
+        e.type = SDL_TEXTINPUT;
+        memcpy(e.text.text, text.data() + i, n);
+        e.text.text[n] = 0;
+        virtualEvents.push_back(e);
+        i += n;
+    }
+}
+
 void ComponentInput::UpdateKeyboardStates(SDL_Event *event)
 {
+    if (textCapture) {
+        if (event->type == SDL_TEXTINPUT) typedText += event->text.text;
+        if (event->type == SDL_KEYDOWN) {
+            const SDL_Keycode k = event->key.keysym.sym;
+            if (k == SDLK_BACKSPACE) textBackspaces++;
+            if ((k == SDLK_RETURN || k == SDLK_KP_ENTER) && event->key.repeat == 0) textEnter = true;
+            if (k == SDLK_ESCAPE && event->key.repeat == 0) textEscape = true;
+        }
+    }
+
     if (event->type == SDL_KEYDOWN) {
         keyDownEvent = true;
     }

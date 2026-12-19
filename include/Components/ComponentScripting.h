@@ -26,6 +26,7 @@ class ComponentScripting : public Component
     Config::LuaStateScripts stateScripts = Config::LuaStateScripts::LUA_STOP;
     std::vector<ScriptLUA*> sceneScripts;
     std::vector<ScriptLUA*> projectScripts;
+    bool scriptConditionsPending = false;
     std::vector<std::string> projectScenes;
     std::unordered_map<std::string, ScriptLUA*> scriptsByName;
 
@@ -90,6 +91,10 @@ public:
     void saveJSON(const std::string &path, sol::table data);
 
     void rebuildScriptIndex();
+    // Pide reevaluar las condiciones de los scripts de proyecto (ProjectLoader::ApplyScriptConditions) al empezar el siguiente
+    // recorrido de scripts: desde Lua no se puede quitar ni añadir un script mientras se está recorriendo la lista
+    void applyScriptConditions()                                            { scriptConditionsPending = true; }
+    [[nodiscard]] bool isScriptConditionsPending() const                    { return scriptConditionsPending; }
     void MoveSceneScriptUp(ScriptLUA* script);
     void MoveSceneScriptDown(ScriptLUA* script);
 

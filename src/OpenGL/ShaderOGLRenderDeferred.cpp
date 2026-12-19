@@ -142,6 +142,12 @@ void ShaderOGLRenderDeferred::render(
     setIntUniform(textureDiffuseUniform, 0);
     setIntUniform(textureSpecularUniform, 1);
     setIntUniform(boneMatricesSamplerUniform, 2);
+#ifdef __EMSCRIPTEN__
+    // En WebGL2 boneMatrices es un sampler2D: si en la unidad 2 queda una textura del G-Buffer (la deja el paso de
+    // luces) el dibujado falla por bucle de realimentación aunque el shader no la lea
+    glActiveTexture(GL_TEXTURE2);
+    glBindTexture(GL_TEXTURE_2D, 0);
+#endif
 
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, texId);
@@ -213,6 +219,12 @@ void ShaderOGLRenderDeferred::renderInstanced(
     setIntUniform(textureDiffuseUniform, 0);
     setIntUniform(textureSpecularUniform, 1);
     setIntUniform(boneMatricesSamplerUniform, 2);
+#ifdef __EMSCRIPTEN__
+    // En WebGL2 boneMatrices es un sampler2D: si en la unidad 2 queda una textura del G-Buffer (la deja el paso de
+    // luces) el dibujado falla por bucle de realimentación aunque el shader no la lea
+    glActiveTexture(GL_TEXTURE2);
+    glBindTexture(GL_TEXTURE_2D, 0);
+#endif
 
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, texId);
@@ -289,6 +301,12 @@ void ShaderOGLRenderDeferred::renderInstancedSkinned(
     setIntUniform(textureDiffuseUniform, 0);
     setIntUniform(textureSpecularUniform, 1);
     setIntUniform(boneMatricesSamplerUniform, 2);
+#ifdef __EMSCRIPTEN__
+    // En WebGL2 boneMatrices es un sampler2D: si en la unidad 2 queda una textura del G-Buffer (la deja el paso de
+    // luces) el dibujado falla por bucle de realimentación aunque el shader no la lea
+    glActiveTexture(GL_TEXTURE2);
+    glBindTexture(GL_TEXTURE_2D, 0);
+#endif
 
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, texId);

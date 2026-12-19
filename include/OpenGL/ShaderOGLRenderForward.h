@@ -74,8 +74,15 @@ class ShaderOGLRenderForward: public ShaderBaseOpenGL
     // = NR_POINT_LIGHTS / NR_SPOT_LIGHTS de GLSL/Shared/RenderCommons.glsl (deben coincidir). Con 1024
     // los bloques medían 80 KB / 112 KB y no enlazaban en drivers con GL_MAX_UNIFORM_BLOCK_SIZE de
     // 64 KB (Mesa visto; NVIDIA probable): 512 -> 40 KB / 56 KB.
+#ifdef __EMSCRIPTEN__
+    // Web: con 512 el navegador (ANGLE -> Direct3D en Windows) tarda minutos en compilar los shaders de iluminación.
+    // GLSLPlatform::Adapt baja también NR_POINT_LIGHTS / NR_SPOT_LIGHTS de los shaders a este valor
+    static constexpr size_t MAX_POINT_LIGHTS = 32;
+    static constexpr size_t MAX_SPOT_LIGHTS = 32;
+#else
     static constexpr size_t MAX_POINT_LIGHTS = 512;
     static constexpr size_t MAX_SPOT_LIGHTS = 512;
+#endif
 
     bool buffersInitialized = false;
 

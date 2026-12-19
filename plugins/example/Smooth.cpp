@@ -59,6 +59,8 @@ private:
     float vx = 0, vy = 0, vz = 0;
 };
 
+BZ_PLUGIN_INFO("Smooth", "1.0", "Brakeza3D", "Example plugin: Noise (smooth value noise) and Spring (damped spring on Vertex3D)");
+
 BZ_PLUGIN(lua)
 {
     lua.new_usertype<Noise>(

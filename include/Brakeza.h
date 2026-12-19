@@ -21,6 +21,7 @@
 #include "Misc/SpatialIndex.h"
 #include <thread>
 #include "Misc/CrowdSolver.h"
+#include "Misc/UnitSimGPU.h"
 
 class Brakeza
 {
@@ -62,6 +63,7 @@ class Brakeza
     GUIManager managerGUI;
     SpatialIndex spatialIndex;          // bajo demanda: vacío y sin coste si ningún script lo usa
     CrowdSolver crowdSolver;            // idem: sin agentes no hace nada (ver CrowdSolver.h)
+    UnitSimGPU unitSim;                 // movimiento de masas en compute shaders; apagado salvo --set unitSimGPU (ver UnitSimGPU.h)
     ThreadPool pool;
     ThreadPool poolImages;
 
@@ -72,6 +74,7 @@ public:
     bool ReadArgs(int argc, char **argv);
     void Start(int argc, char *argv[]);
     void MainLoop();
+    bool MainLoopStep();                 // un frame; false cuando hay que salir
     void AddObject3D(Object3D *obj, const std::string &label);
     void UpdateTimer();
     void OnStartComponents() const;
@@ -91,11 +94,14 @@ public:
     uint64_t getFrameIndex() const { return frameIndex; }
     SpatialIndex &getSpatialIndex() { return spatialIndex; }
     CrowdSolver &getCrowd() { return crowdSolver; }
+    UnitSimGPU &getUnitSim() { return unitSim; }
     std::thread::id mainThreadId = std::this_thread::get_id();   // el singleton se crea en el hilo principal (diagnostico de Object3D::reportPositionJump)
     std::thread::id getMainThreadId() const { return mainThreadId; }
     Object3D *getObjectById(unsigned int id) const;
     Object3D *getObjectByName(const std::string &label) const;
     void removeObjectFromIndex(Object3D *obj);
+    // Cambia el nombre de un objeto y su entrada en el índice por nombre (setName solo no la toca: getObjectByName no lo vería)
+    void renameObject(Object3D *obj, const std::string &name);
     Object3D *getObjectAtScreen(int rawX, int rawY) const;
 
     void registerLiveObject(Object3D *obj) {
@@ -167,6 +173,8 @@ public:
     void requestExit(int code = 0)                              { Config::get()->EXIT = true; exitCode = code; }
     int getExitCode() const                                     { return exitCode; }
     const Config::LineCommandOptions &getCliOptions() const     { return cliOptions; }
+    // Cambia en caliente un parámetro de --set (lo que verán getCliParam y las condiciones de los scripts de proyecto)
+    bool setCliParam(const std::string &key, const std::string &value);
     void removeAllObjects() {
         auto lock = uniqueLockObjects();
         for (auto &o : objects) o->setRemoved(true);

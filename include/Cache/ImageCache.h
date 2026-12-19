@@ -17,6 +17,8 @@
 class ImageCache : public ResourceCacheBase {
 public:
     Image* getOrLoad(const FilePath::ImageFile& path);
+    // Textura de material de una malla: sus pixeles no se quedan en RAM tras subirla a GL (Image::setReleaseCPUAfterUpload)
+    Image* getOrLoadMaterial(const FilePath::ImageFile& path);
     void release(const FilePath::ImageFile& path);
 
     void visit(std::function<void(const FilePath::ImageFile&, Image*)> visitor) const;

@@ -18,6 +18,9 @@
 #include "imgui_internal.h"
 #include "../../include/Components/Components.h"
 #include "../../include/GUI/Windows/FileSystemGUI.h"
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+#endif
 
 void Drawable::drawVertex(const Vertex3D &V, Color color)
 {
@@ -99,7 +102,7 @@ void Drawable::drawLightning(Vertex3D A, Vertex3D B, Color color) {
         tmpList = segmentList;
         int j = 0;
         for (auto ir = tmpList.begin(); ir != tmpList.end(); ++j) {
-            Vertex3D midPoint = ir.base()->middlePoint();
+            Vertex3D midPoint = ir->middlePoint();
 
             midPoint.x += static_cast<float>(Tools::random(-offsetAmount, offsetAmount)) * multiplier;
             midPoint.y += static_cast<float>(Tools::random(-offsetAmount, offsetAmount)) * multiplier;
@@ -108,7 +111,7 @@ void Drawable::drawLightning(Vertex3D A, Vertex3D B, Color color) {
             if (Tools::random(1, 10) > 10 - probabilityBranch) {
 
                 Vertex3D splitEnd;
-                Vertex3D direction = ir.base()->getComponent().getNormalize().getScaled(offsetAmount * 2);
+                Vertex3D direction = ir->getComponent().getNormalize().getScaled(offsetAmount * 2);
                 splitEnd.x = midPoint.x + direction.x;
                 splitEnd.y = midPoint.y + direction.y;
                 splitEnd.z = midPoint.z + direction.z;
@@ -117,8 +120,8 @@ void Drawable::drawLightning(Vertex3D A, Vertex3D B, Color color) {
                 newSegments.push_back(segmentBranch);
             }
 
-            auto segment1 = Vector3D(ir.base()->vertex1, midPoint);
-            auto segment2 = Vector3D(midPoint, ir.base()->vertex2);
+            auto segment1 = Vector3D(ir->vertex1, midPoint);
+            auto segment2 = Vector3D(midPoint, ir->vertex2);
             newSegments.push_back(segment1);
             newSegments.push_back(segment2);
 
@@ -130,7 +133,7 @@ void Drawable::drawLightning(Vertex3D A, Vertex3D B, Color color) {
         offsetAmount /= 2;
     }
     for ( auto ir = segmentList.begin(); ir != segmentList.end(); ++ir) {
-        drawVector3D(*ir.base(), color);
+        drawVector3D(*ir, color);
     }
 }
 
@@ -300,13 +303,18 @@ void Drawable::ImGuiLink(const char* label, const char* url)
     }
 
     if (ImGui::IsItemClicked()) {
-        #ifdef _WIN32
+        #ifdef __EMSCRIPTEN__
+            emscripten_run_script(("window.open('" + std::string(url) + "', '_blank')").c_str());
+            return;
+        #elif defined(_WIN32)
             std::string command = "start " + std::string(url);
         #elif __linux__
             std::string command = "xdg-open " + std::string(url);
         #elif __APPLE__
             std::string command = "open " + std::string(url);
         #endif
+        #ifndef __EMSCRIPTEN__
         system(command.c_str());
+        #endif
     }
 }

@@ -113,20 +113,23 @@ namespace {
         tracyZoneStack.push_back({name, ___tracy_emit_zone_begin_alloc(loc, 1)});
     }
 
-    // Zona "anonima": se abre sin nombre y se nombra al cerrarla (SectionTimer.lua solo conoce el nombre en stop()).
-    void TracyBeginAnonZone()
+    // Zona de SectionTimer.lua. Con nombre (ST.start("x")) el origen de la zona lleva ese nombre, así la ventana de estadísticas de
+    // Tracy (que agrupa por origen) da una fila por sección. Sin nombre (llamadas antiguas a ST.start()) se abre con el origen
+    // genérico "SectionTimer" y se nombra al cerrarla: se ve bien en la línea de tiempo, pero en estadísticas todas suman en esa fila.
+    void TracyBeginAnonZone(const std::string &name)
     {
         if (!TracyCIsConnected) return;
-        const uint64_t loc = ___tracy_alloc_srcloc_name(__LINE__, __FILE__, sizeof(__FILE__) - 1,
-                                                        "SectionTimer", 12, "", 0, 0);
-        tracyZoneStack.push_back({std::string(), ___tracy_emit_zone_begin_alloc(loc, 1)});
+        const uint64_t loc = name.empty()
+            ? ___tracy_alloc_srcloc_name(__LINE__, __FILE__, sizeof(__FILE__) - 1, "SectionTimer", 12, "", 0, 0)
+            : ___tracy_alloc_srcloc_name(__LINE__, __FILE__, sizeof(__FILE__) - 1, "Lua", 3, name.c_str(), name.size(), 0);
+        tracyZoneStack.push_back({name, ___tracy_emit_zone_begin_alloc(loc, 1)});
     }
 
-    // Cierra la zona de arriba de la pila (las secciones de SectionTimer se anidan en orden) poniéndole nombre.
+    // Cierra la zona de arriba de la pila (las secciones de SectionTimer se anidan en orden); si se abrió sin nombre, se lo pone.
     void TracyEndAnonZone(const std::string &name)
     {
         if (tracyZoneStack.empty()) return;
-        ___tracy_emit_zone_name(tracyZoneStack.back().ctx, name.c_str(), name.size());
+        if (tracyZoneStack.back().name.empty()) ___tracy_emit_zone_name(tracyZoneStack.back().ctx, name.c_str(), name.size());
         ___tracy_emit_zone_end(tracyZoneStack.back().ctx);
         tracyZoneStack.pop_back();
     }
@@ -163,7 +166,7 @@ namespace {
         tracyGpuScopes.erase(name);
     }
 }
-#define TRACY_BEGIN_ANON_ZONE() TracyBeginAnonZone()
+#define TRACY_BEGIN_ANON_ZONE(n) TracyBeginAnonZone(n)
 #define TRACY_END_ANON_ZONE(n)  TracyEndAnonZone(n)
 #define TRACY_BEGIN_ZONE(n)     TracyBeginZone(n)
 #define TRACY_END_ZONE(n)       TracyEndZone(n)
@@ -171,7 +174,7 @@ namespace {
 #define TRACY_BEGIN_GPU_ZONE(n) TracyBeginGpuZone(n)
 #define TRACY_END_GPU_ZONE(n)   TracyEndGpuZone(n)
 #else
-#define TRACY_BEGIN_ANON_ZONE()
+#define TRACY_BEGIN_ANON_ZONE(n)
 #define TRACY_END_ANON_ZONE(n)
 #define TRACY_BEGIN_ZONE(n)
 #define TRACY_END_ZONE(n)
@@ -2139,6 +2142,8 @@ void Profiler::ResetTotalFrameTime()
     triangles = 0;
     lastDrawCallsBySource.swap(drawCallsBySource);
     drawCallsBySource.clear();
+    lastDrawCallsByObject.swap(drawCallsByObject);
+    drawCallsByObject.clear();
 }
 
 void Profiler::incrementFboChanges()     { if (countFboSwitches) fboChanges++; }
@@ -2158,6 +2163,11 @@ void Profiler::incrementDrawCall(GLenum mode, GLsizei count, GLsizei instanceCou
     key += " | ";
     key += site != nullptr ? site : "?";
     drawCallsBySource[key]++;
+    if (countDrawCallsByObject) {
+        key += " | ";
+        key += drawObjectName != nullptr ? *drawObjectName : "?";
+        drawCallsByObject[key]++;
+    }
 
     int trisPerInstance = 0;
     switch (mode) {
@@ -2324,18 +2334,28 @@ std::string Profiler::ExportFrameStatsCSV() const
     return "Exportado a " + path;
 }
 
+double Profiler::LuaKB()
+{
+    lua_State *L = Components::get()->Scripting()->getLua().lua_state();
+    return static_cast<double>(lua_gc(L, LUA_GCCOUNT, 0)) + static_cast<double>(lua_gc(L, LUA_GCCOUNTB, 0)) / 1024.0;
+}
+
 void Profiler::StartMeasure(MeasuresMap &map, const std::string &name)
 {
     if (!measuring) return;
     TRACY_BEGIN_ZONE(name);
-    map[name].startTime = Ticks();
+    Measure &m = map[name];
+    m.startTime = Ticks();
+    if (trackLuaAlloc) m.luaKBStart = LuaKB();
 }
 
 void Profiler::EndMeasure(MeasuresMap &map, const std::string &name)
 {
     if (!measuring) return;
-    map[name].endTime = Ticks();
-    map[name].diffTime = map[name].endTime - map[name].startTime;
+    Measure &m = map[name];
+    m.endTime = Ticks();
+    m.diffTime = m.endTime - m.startTime;
+    if (trackLuaAlloc) m.luaKB = LuaKB() - m.luaKBStart;
     TRACY_END_ZONE(name);
 }
 
@@ -2349,9 +2369,10 @@ void Profiler::ZoneEnd(const std::string &name)
     TRACY_END_ZONE(name);
 }
 
-void Profiler::ZoneBeginAnon()
+void Profiler::ZoneBeginAnon(const std::string &name)
 {
-    TRACY_BEGIN_ANON_ZONE();
+    TRACY_BEGIN_ANON_ZONE(name);
+    (void) name;
 }
 
 void Profiler::ZoneEndNamed(const std::string &name)

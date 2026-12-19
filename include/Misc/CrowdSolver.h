@@ -78,6 +78,10 @@ public:
         float hazardConflictMinSpeed = 6.0f;   // u/s: rapidez mínima con la que se predice un coche (uno parado en cola 'quiere' avanzar)
         float hazardConflictMargin   = 0.4f;   // u de holgura sobre las cajas
         float hazardFleeFloor = 2.5f;   // u/s: rapidez mínima de huida de quien está dentro de la franja de peligro (no esperar al último instante)
+        // Alineación ("boids" sin cohesión): media de la velocidad de los vecinos del mismo grupo (setGroup) que se mueven, a menos de
+        // alignRange, por alignWeight. Solo se publica (getAlignment); quien mueve al agente la suma a su velocidad deseada.
+        float alignWeight = 0.25f;
+        float alignRange  = 4.0f;     // u
     };
 
     struct Stats {
@@ -114,6 +118,8 @@ private:
         float confTtc = -1.0f, confDist = 0.0f, confOtherSpeed = 0.0f;   // conflicto previsto: tiempo y distancia (centro) hasta el solape; <0 = ninguno
         bool  confYield = false;             // true = a este le toca ceder
         float intent = 0.0f;                 // rapidez con la que QUIERE avanzar (u/s): parada pero con ganas (un coche frenado por una unidad) sigue apartando
+        uint32_t group = 0;                  // grupo de alineación (0 = ninguno: ni se alinea ni cuenta para los demás)
+        float alignX = 0.0f, alignZ = 0.0f;  // alineación publicada (u/s)
     };
 
     struct HazardWork {
@@ -132,6 +138,7 @@ private:
         uint32_t layer, collidesWith;
         float vx, vz;        // velocidad que el script dio al agente este frame (u/s); 0 si no hay frame anterior
         float flee = 0.0f;   // desplazamiento (u) de huida de amenazas este frame: se suma al tope de corrección al escribir
+        uint32_t group = 0;  // grupo de alineación del agente
     };
 
     static constexpr uint32_t BUCKETS = 4096;   // potencia de 2
@@ -170,10 +177,17 @@ public:
     [[nodiscard]] bool has(const Object3D *obj) const;
     // Vector de evasión predictiva (u/s) calculado en el último step; (0,0) si no es agente o está desactivada
     [[nodiscard]] bool getAvoidance(const Object3D *obj, float &x, float &z) const;
+    // Grupo de alineación (bando, facción...): solo se alinea con agentes de su mismo grupo; 0 = sin alineación
+    void setGroup(Object3D *obj, uint32_t group);
+    // Alineación (u/s) calculada en el último step; (0,0) si no es agente, no tiene grupo o está desactivada
+    [[nodiscard]] bool getAlignment(const Object3D *obj, float &x, float &z) const;
     [[nodiscard]] int size() const { return (int) agents.size(); }
 
     Config &config() { return cfg; }
     [[nodiscard]] const Stats &getStats() const { return stats; }
+    // Amenazas (coches) medidas en el último step, 8 floats cada una: x, z, rumbo x, rumbo z, semilargo, semiancho, rapidez, 0.
+    // UnitSimGPU las sube a su compute shader para que los agentes de la GPU (unidades y civiles) también se aparten de los coches.
+    int exportHazards(std::vector<float> &out, int maxCount) const;
     void setWalkable(std::function<bool(float, float)> fn) { walkable = std::move(fn); }
 
     // Una vez por frame, después de los scripts

@@ -79,15 +79,15 @@ void ModelData::cloneInto(Mesh3D& target) const
     const std::string chessboardPath = Config::get()->TEXTURES_FOLDER + "chessboard.png";
     for (const auto& mat : materials) {
         if (mat.hasDiffuseTexture) {
-            target.getModelTextures().push_back(imageCache.getOrLoad(mat.diffuseTexturePath));
+            target.getModelTextures().push_back(imageCache.getOrLoadMaterial(mat.diffuseTexturePath));
         } else {
-            target.getModelTextures().push_back(imageCache.getOrLoad(chessboardPath));
+            target.getModelTextures().push_back(imageCache.getOrLoadMaterial(chessboardPath));
         }
 
         if (mat.hasSpecularTexture) {
-            target.getModelSpecularTextures().push_back(imageCache.getOrLoad(mat.specularTexturePath));
+            target.getModelSpecularTextures().push_back(imageCache.getOrLoadMaterial(mat.specularTexturePath));
         } else {
-            target.getModelSpecularTextures().push_back(imageCache.getOrLoad(chessboardPath));
+            target.getModelSpecularTextures().push_back(imageCache.getOrLoadMaterial(chessboardPath));
         }
     }
 

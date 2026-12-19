@@ -1,0 +1,44 @@
+{
+	"name":	"NetTestProject",
+	"description":	"Minimal two-instance network test: host/join, ping and chat (see NetChatTest.lua)",
+	"gravity":	{
+		"x":	0,
+		"y":	-9.800000190734863,
+		"z":	0
+	},
+	"scripts":	[
+		{
+			"name":	"NetChatTest",
+			"codeFile":	"../assets/scripts/Examples/Network/NetChatTest.lua",
+			"typesFile":	"../assets/scripts/Examples/Network/NetChatTest.json"
+		}
+	],
+	"scenes":	[
+	],
+	"cli_params":	[
+		{
+			"name":	"netRole",
+			"type":	"string",
+			"default":	"host"
+		},
+		{
+			"name":	"netAddress",
+			"type":	"string",
+			"default":	"127.0.0.1"
+		},
+		{
+			"name":	"netPort",
+			"type":	"number",
+			"default":	27015
+		},
+		{
+			"name":	"netSeconds",
+			"type":	"number",
+			"default":	10
+		}
+	],
+	"resolution":	{
+		"width":	640,
+		"height":	360
+	}
+}

@@ -15,6 +15,8 @@
 #include <algorithm>
 #include <vector>
 #include "../../include/Misc/VideoPlayer.h"
+
+#ifndef __EMSCRIPTEN__   // en la web VideoPlayer es un stub en la cabecera
 #include "../../include/Misc/AssetPaths.h"
 #include "../../include/Misc/Logging.h"
 #include "../../include/Components/Components.h"
@@ -476,3 +478,5 @@ void VideoPlayer::play(float fadeOutSeconds)
         frameQueue.pop();
     }
 }
+
+#endif // __EMSCRIPTEN__

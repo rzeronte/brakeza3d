@@ -184,7 +184,7 @@ void Image3D::onUpdate()
         render->InvalidateRenderStateCache();
     }
 
-    if (Config::get()->MOUSE_CLICK_SELECT_OBJECT3D)  {
+    if (Config::get()->MOUSE_CLICK_SELECT_OBJECT3D && isPickable() && render->isPickingPassThisFrame())  {
         render->getShaders()->shaderOGLColor->RenderColor(
             getModelMatrix(),
             vertexBuffer,

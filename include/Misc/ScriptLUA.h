@@ -15,16 +15,20 @@
 
 #include <atomic>
 #include <cstdint>
+#include <cmath>
 #include <cstdlib>
 #include <map>
 #include <unordered_map>
 #include <string>
 #include <utility>
 #include <mutex>
+#include <vector>
 #include "cJSON.h"
 #include "../../sol/sol.hpp"
 #include "../3D/Vertex3D.h"
 #include "../OpenGL/Base/SharedOpenGLStructs.h"
+
+class Object3D;
 
 typedef std::variant<int, float, Vertex3D, std::string> LUADataValue;
 
@@ -131,9 +135,13 @@ class ScriptLUA
     sol::environment globalEnvironment;
     std::unordered_map<std::string, sol::protected_function> globalFuncCache;
     int ticksPerSecond = 0;
+    float tickPeriod = 0.0f;                // > 0: intervalo entre ejecuciones en segundos (ritmos por debajo de 1 Hz); manda sobre ticksPerSecond
     mutable float tickAccumulator = 0.0f;   // tiempo desde la última ejecución de onUpdate
     mutable float tickDelta = 0.0f;         // delta que ve el script en la ejecución actual
     mutable bool  tickedThisFrame = true;   // el último onUpdate se ejecutó (postUpdate le sigue)
+    // Ritmo externo: el objeto no ejecuta onUpdate; cuando toca, se apunta en una cola por nombre de script que vacía un sistema
+    // central desde Lua (ScriptTicks.take). Sirve para que muchas unidades compartan un bucle sin un onUpdate por objeto.
+    bool externalTick = false;
 
     void ensureGlobalEnvironment();
     [[nodiscard]] bool ShouldTick(const std::string& func) const;
@@ -193,19 +201,43 @@ public:
     [[nodiscard]] Scene* getScene() const          { return scene; }
     void setScene(Scene* s)                        { scene = s; }
     [[nodiscard]] int getTicksPerSecond() const    { return ticksPerSecond; }
-    void setTicksPerSecond(int tps)                { ticksPerSecond = (tps < 0 ? 0 : tps); tickAccumulator = 0.0f; }
+    void setTicksPerSecond(int tps)                { ticksPerSecond = (tps < 0 ? 0 : tps); tickPeriod = 0.0f; tickAccumulator = 0.0f; }
     // Cambia el ritmo en caliente (por objeto, desde Lua: Object3D::setScriptTickRate). Mismo valor = no hace nada, así que se puede llamar
     // cada frame. Al pasar a un ritmo > 0 la fase del acumulador se reparte al azar: sin eso todos los objetos que cambian de ritmo en el
     // mismo frame volverían a ejecutarse juntos (picos de frame en vez de carga repartida).
     void setTickRate(int tps)
     {
         tps = (tps < 0 ? 0 : tps);
-        if (tps == ticksPerSecond) return;
+        if (tps == ticksPerSecond && tickPeriod <= 0.0f) return;
         ticksPerSecond  = tps;
+        tickPeriod      = 0.0f;
         tickAccumulator = (tps > 0) ? (static_cast<float>(std::rand()) / static_cast<float>(RAND_MAX)) / static_cast<float>(tps) : 0.0f;
     }
+    // Igual que setTickRate pero con el intervalo en segundos, para ritmos por debajo de 1 Hz (p. ej. 4.0 = una vez cada 4 s).
+    // getTicksPerSecond() devuelve entonces 1 (cuenta como "con ritmo"); seconds <= 0 equivale a setTickRate(0).
+    void setTickPeriod(float seconds)
+    {
+        if (seconds <= 0.0f) { setTickRate(0); return; }
+        if (tickPeriod > 0.0f && std::abs(tickPeriod - seconds) < 1e-4f) return;
+        ticksPerSecond  = 1;
+        tickPeriod      = seconds;
+        tickAccumulator = (static_cast<float>(std::rand()) / static_cast<float>(RAND_MAX)) * seconds;
+    }
+    [[nodiscard]] float getTickPeriod() const      { return tickPeriod > 0.0f ? tickPeriod : (ticksPerSecond > 0 ? 1.0f / static_cast<float>(ticksPerSecond) : 0.0f); }
     // ¿Se ejecutó onUpdate en este frame? (sin límite de ticks: siempre, salvo en pausa). Para el profiler.
     [[nodiscard]] bool didTickThisFrame() const    { return !paused && (ticksPerSecond <= 0 || tickedThisFrame); }
+
+    void setExternalTick(bool v)                   { externalTick = v; }
+    [[nodiscard]] bool isExternalTick() const      { return externalTick; }
+    // Con ritmo externo: ¿le toca este frame? dt = tiempo desde su ejecución anterior (como el que vería en Brakeza:getDeltaTime())
+    bool PollExternalTick(float &dt) const;
+    // Cola por nombre de script de los objetos con ritmo externo a los que les tocó (se vacía con takeExternalTicks)
+    static void pushExternalTick(const std::string &scriptName, Object3D *obj, float dt);
+    static std::vector<std::pair<Object3D *, float>> takeExternalTicks(const std::string &scriptName);
+    // Función Lua que vacía la cola de un script con ritmo externo (ScriptTicks.setHandler); se llaman tras los scripts de objeto
+    static void setExternalHandler(const std::string &scriptName, const sol::protected_function &fn);
+    static void RunExternalHandlers();
+    static void ClearExternalHandlers();
 
     friend class ScriptLuaGUI;
 };

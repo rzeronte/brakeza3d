@@ -398,6 +398,8 @@ void LUAIntegrationComponents(sol::state &lua)
         "setGlobalScriptVar",       &ComponentScripting::setGlobalScriptVar,
         "callGlobalScriptFunction", &ComponentScripting::callGlobalScriptFunction,
         "RunProjectScriptsOnStart", &ComponentScripting::RunProjectScriptsOnStart,
+        "applyScriptConditions", &ComponentScripting::applyScriptConditions,
+        "isScriptConditionsPending", &ComponentScripting::isScriptConditionsPending,
         "loadJSON",  &ComponentScripting::loadJSON,
         "saveJSON",  &ComponentScripting::saveJSON
     );
@@ -415,6 +417,10 @@ void LUAIntegrationComponents(sol::state &lua)
         "virtualMouseButton", &ComponentInput::virtualMouseButton,
         "virtualMouseWheel", &ComponentInput::virtualMouseWheel,
         "virtualKey", &ComponentInput::virtualKey,
+        "virtualText", &ComponentInput::virtualText,
+        "setTextCapture", &ComponentInput::setTextCapture,
+        "isTextCapture", &ComponentInput::isTextCapture,
+        "takeTextInput", &ComponentInput::takeTextInput,
         "isRelativeMouseMode", &ComponentInput::isRelativeMouseMode,
         "setPadEnabled", &ComponentInput::setPadEnabled,
         "isKeyboardEnabled", &ComponentInput::isKeyboardEnabled,

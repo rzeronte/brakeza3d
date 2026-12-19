@@ -7,6 +7,28 @@ endif()
 
 set(CMAKE_CXX_STANDARD 17)
 
+# Web (Emscripten + WebGL2): ver docs/web/PORT_WEB.md. Configurar con `emcmake cmake` tras `source platform/web/emenv.sh`.
+# Sin LuaJIT (no compila a wasm) ni plugins DLL; las dependencias que no trae Emscripten como port van en platform/web/deps.
+if(EMSCRIPTEN)
+    set(USE_LUAJIT OFF CACHE BOOL "" FORCE)
+    set(BRAKEZA_PLUGINS OFF CACHE BOOL "" FORCE)
+    set(BRAKEZA_TRACY OFF CACHE BOOL "" FORCE)
+    set(WEB_DEPS_DIR "${CMAKE_SOURCE_DIR}/platform/web/deps")
+    # Assimp 5.2.5, la misma versión que la build de escritorio: con 5.4 las animaciones FBX salen sin la escala de
+    # unidades en los huesos (personajes 100 veces más grandes)
+    set(WEB_ASSIMP_DIR "${WEB_DEPS_DIR}/assimp525-install")
+    set(WEB_PORT_FLAGS -sUSE_SDL=2 -sUSE_SDL_IMAGE=2 "-sSDL2_IMAGE_FORMATS=[\"png\",\"jpg\",\"tga\",\"bmp\"]" -sUSE_SDL_TTF=2 -sUSE_ZLIB=1)
+    # Sin hilos por defecto: el ThreadPool ejecuta los trabajos en el hilo principal (ThreadPool.cpp) y la página
+    # no necesita las cabeceras COOP/COEP. Con -DBRAKEZA_WEB_THREADS=ON usa pthreads (ojo: el acceso a ficheros
+    # desde los workers bloquea si el hilo principal espera por ellos)
+    option(BRAKEZA_WEB_THREADS "Web build with pthreads" OFF)
+    if(BRAKEZA_WEB_THREADS)
+        set(WEB_THREAD_FLAGS -pthread)
+        set(WEB_THREAD_LINK_FLAGS -pthread -sPTHREAD_POOL_SIZE=24)
+    endif()
+    add_compile_options(${WEB_PORT_FLAGS} ${WEB_THREAD_FLAGS})
+endif()
+
 # GCC 14+ checks template bodies when they are parsed: sol2 3.2.3 (sol/sol.hpp) has a dead
 # sol::optional<T&>::emplace that calls a member which does not exist, and it stops compiling
 if (CMAKE_CXX_COMPILER_ID STREQUAL "GNU" AND CMAKE_CXX_COMPILER_VERSION VERSION_GREATER_EQUAL 14)
@@ -83,7 +105,7 @@ if(WIN32)
     set(CURL_INCLUDE_DIRS "${CMAKE_CXX_COMPILER}/../../include/")
 endif()
 
-if(UNIX AND NOT APPLE)
+if(UNIX AND NOT APPLE AND NOT EMSCRIPTEN)
     set(SDL2_INCLUDE_DIRS "/usr/include/SDL2")
     set(BULLET_INCLUDE_DIRS "/usr/include/bullet")
     set(ASSIMP_INCLUDE_DIRS "/usr/include/assimp")
@@ -207,6 +229,7 @@ add_executable(Brakeza3D
         src/Render/Octree.cpp include/Render/Octree.h
         src/Misc/SpatialIndex.cpp include/Misc/SpatialIndex.h
         src/Misc/CrowdSolver.cpp include/Misc/CrowdSolver.h
+        src/Misc/UnitSimGPU.cpp include/Misc/UnitSimGPU.h
         src/Misc/SoundPackage.cpp include/Misc/SoundPackage.h
         src/Misc/TextureAtlas.cpp include/Misc/TextureAtlas.h
         src/Render/GlyphAtlas.cpp include/Render/GlyphAtlas.h
@@ -407,6 +430,7 @@ add_executable(Brakeza3D
         include/GUI/AddOns/GUIAddonResourceHub.h
         src/GUI/AddOns/GUIAddonResourceHub.cpp
         src/GUI/Windows/ThreadGUI.cpp include/GUI/Windows/ThreadGUI.h
+        src/GUI/Windows/PluginsGUI.cpp include/GUI/Windows/PluginsGUI.h
         src/GUI/Windows/UIManagerGUI.cpp include/GUI/Windows/UIManagerGUI.h
         src/GUI/Windows/StatusBarGUI.cpp include/GUI/Windows/StatusBarGUI.h
         include/Loaders/Scene.h
@@ -416,7 +440,51 @@ add_executable(Brakeza3D
         include/Threads/ThreadJobCleanWorld.h
         include/GUI/Inspectors/ColliderGUI.h
         src/GUI/Inspectors/ColliderGUI.cpp
+
+        # Network (docs/PLAN_MULTIPLAYER.md)
+        src/Components/ComponentNetwork.cpp include/Components/ComponentNetwork.h
+        include/Net/NetTypes.h include/Net/ITransport.h include/Net/ISyncModel.h include/Net/INetSimulation.h
+        include/Net/NetRandom.h include/Net/generated/net_protocol_generated.h
+        src/Net/EnetTransport.cpp include/Net/EnetTransport.h
+        src/Net/LoopbackTransport.cpp include/Net/LoopbackTransport.h
+        src/Net/NetConditioner.cpp include/Net/NetConditioner.h
+        src/Net/NetSession.cpp include/Net/NetSession.h
+        src/Net/NetClock.cpp include/Net/NetClock.h
+        src/Net/NetWriter.cpp include/Net/NetWriter.h
+        src/Net/NetEntityRegistry.cpp include/Net/NetEntityRegistry.h
+        src/Net/NetReplay.cpp include/Net/NetReplay.h
+        src/Net/LockstepModel.cpp include/Net/LockstepModel.h
+        src/Net/ServerAuthModel.cpp include/Net/ServerAuthModel.h include/Net/NetSchema.h
+        src/Net/RollbackModel.cpp include/Net/RollbackModel.h
+        src/LUA/BrakezaLuaBridge_Net.cpp
+        src/GUI/Windows/NetworkGUI.cpp include/GUI/Windows/NetworkGUI.h
 )
+
+# ENet (third_party/enet, 1.3.18): UDP con canales fiables/no fiables. Estatica, compilada con el proyecto.
+add_library(enet STATIC
+        third_party/enet/callbacks.c third_party/enet/compress.c third_party/enet/host.c third_party/enet/list.c
+        third_party/enet/packet.c third_party/enet/peer.c third_party/enet/protocol.c third_party/enet/unix.c
+        third_party/enet/win32.c
+)
+target_include_directories(enet PUBLIC ${CMAKE_SOURCE_DIR}/third_party/enet/include)
+target_compile_options(enet PRIVATE -w)
+if(WIN32)
+    target_link_libraries(enet PUBLIC ws2_32 winmm)
+else()
+    # unix.c da por hechas fcntl/getaddrinfo/inet_pton...; poll() hay que pedirla (como hace el configure de ENet)
+    target_compile_definitions(enet PRIVATE HAS_POLL=1)
+endif()
+
+# FlatBuffers (third_party/flatbuffers, 25.12.19): solo cabeceras del runtime, para el protocolo de red del motor.
+# include/Net/generated/*_generated.h va commiteado; este target opcional lo regenera si hay un flatc de la misma version.
+find_program(FLATC_EXECUTABLE flatc)
+if(FLATC_EXECUTABLE)
+    add_custom_target(net_protocol_flatc
+            COMMAND ${FLATC_EXECUTABLE} --cpp --scoped-enums -o ${CMAKE_SOURCE_DIR}/include/Net/generated
+                    ${CMAKE_SOURCE_DIR}/include/Net/schemas/net_protocol.fbs
+            COMMENT "Regenerating include/Net/generated/net_protocol_generated.h"
+            VERBATIM)
+endif()
 
 # Suppress warnings in third-party sources
 set_source_files_properties(
@@ -446,6 +514,7 @@ target_include_directories(Brakeza3D PRIVATE
         ${LUA_INCLUDE_DIR}
         ${IMGUI_NODE_EDITOR_INCLUDE_DIRS}
         ${CMAKE_SOURCE_DIR}/third_party/miniaudio
+        ${CMAKE_SOURCE_DIR}/third_party/flatbuffers/include
 )
 
 if(LUAJIT_INCLUDE_DIR)
@@ -474,8 +543,65 @@ if(BRAKEZA_PLUGINS)
     endif()
 endif()
 
+if(EMSCRIPTEN)
+    target_include_directories(Brakeza3D PRIVATE ${CMAKE_SOURCE_DIR}/platform/web/stubs ${WEB_DEPS_DIR}/include ${WEB_DEPS_DIR}/include/lua5.2
+            ${WEB_ASSIMP_DIR}/include ${WEB_ASSIMP_DIR}/include/assimp ${WEB_DEPS_DIR}/bullet3/src)
+    target_compile_definitions(enet PRIVATE HAS_SOCKLEN_T=1)
+    # crude_json usa std::terminate sin incluir <exception> (con libc++ no llega por otra cabecera)
+    set_source_files_properties(include/GUI/imgui-node-editor-master/crude_json.cpp PROPERTIES COMPILE_OPTIONS "-include;exception")
+    target_compile_definitions(Brakeza3D PRIVATE BRAKEZA_WEB LUA_COMPAT_ALL)
+    target_sources(Brakeza3D PRIVATE platform/web/WebGLCompat.cpp)
+    target_compile_options(Brakeza3D PRIVATE "SHELL:-include ${CMAKE_SOURCE_DIR}/platform/web/WebGLFixups.h")
+    set_source_files_properties(platform/web/WebGLCompat.cpp PROPERTIES COMPILE_OPTIONS "-DBRAKEZA3D_WEBGL_FIXUPS_H")
+    # Lua 5.2 de fuentes (platform/web/deps/lua-5.2.4) y Assimp compilado con emcmake (WEB_ASSIMP_DIR)
+    file(GLOB WEB_LUA_SOURCES ${WEB_DEPS_DIR}/lua-5.2.4/src/*.c)
+    list(FILTER WEB_LUA_SOURCES EXCLUDE REGEX "/(lua|luac)\\.c$")
+    if(WEB_LUA_SOURCES)
+        add_library(lua52web STATIC ${WEB_LUA_SOURCES})
+        target_compile_definitions(lua52web PRIVATE LUA_COMPAT_ALL)
+        target_compile_options(lua52web PRIVATE -w)
+        target_link_libraries(Brakeza3D lua52web)
+    endif()
+    # Bullet 3.25 de fuentes (el port de Emscripten es 2.82 y le falta API que usa el motor)
+    file(GLOB_RECURSE WEB_BULLET_SOURCES
+            ${WEB_DEPS_DIR}/bullet3/src/LinearMath/*.cpp
+            ${WEB_DEPS_DIR}/bullet3/src/BulletCollision/*.cpp
+            ${WEB_DEPS_DIR}/bullet3/src/BulletDynamics/*.cpp
+            ${WEB_DEPS_DIR}/bullet3/src/BulletSoftBody/*.cpp)
+    if(WEB_BULLET_SOURCES)
+        add_library(bulletweb STATIC ${WEB_BULLET_SOURCES})
+        target_include_directories(bulletweb PUBLIC ${WEB_DEPS_DIR}/bullet3/src)
+        target_compile_options(bulletweb PRIVATE -w)
+        target_link_libraries(Brakeza3D bulletweb)
+    endif()
+    target_link_libraries(Brakeza3D enet)
+    if(EXISTS ${WEB_ASSIMP_DIR}/lib/libassimp.a)
+        target_link_libraries(Brakeza3D ${WEB_ASSIMP_DIR}/lib/libassimp.a)
+        if(EXISTS ${WEB_ASSIMP_DIR}/lib/libzlibstatic.a)
+            target_link_libraries(Brakeza3D ${WEB_ASSIMP_DIR}/lib/libzlibstatic.a)
+        endif()
+    else()
+        message(WARNING "Assimp para web no compilado (WEB_ASSIMP_DIR): el enlace fallara")
+    endif()
+    set_target_properties(Brakeza3D PROPERTIES SUFFIX ".html")
+    target_link_options(Brakeza3D PRIVATE "--pre-js=${CMAKE_SOURCE_DIR}/platform/web/url_args.js")
+    set_property(TARGET Brakeza3D APPEND PROPERTY LINK_DEPENDS ${CMAKE_SOURCE_DIR}/platform/web/url_args.js)
+    option(BRAKEZA_WEB_REMOTE_LOG "Send stdout to platform/web/serve.py (debug)" OFF)
+    if(BRAKEZA_WEB_REMOTE_LOG)
+        target_link_options(Brakeza3D PRIVATE "--pre-js=${CMAKE_SOURCE_DIR}/platform/web/remote_log.js")
+    endif()
+    target_link_options(Brakeza3D PRIVATE
+            ${WEB_PORT_FLAGS} ${WEB_THREAD_LINK_FLAGS}
+            -sMIN_WEBGL_VERSION=2 -sMAX_WEBGL_VERSION=2 -sFULL_ES3=1
+            -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=512MB -sSTACK_SIZE=8MB
+            -sEXIT_RUNTIME=0 -sASSERTIONS=1 -sFORCE_FILESYSTEM=1 -Wl,--error-limit=0
+            "--preload-file=${CMAKE_SOURCE_DIR}/assets@/assets"
+            "--preload-file=${CMAKE_SOURCE_DIR}/GLSL@/GLSL"
+            "--preload-file=${CMAKE_SOURCE_DIR}/config@/config")
+else()
 target_link_libraries(Brakeza3D
         pthread
+        enet
         ${SDL2_LIBRARY}
         ${SDL2_IMAGE_LIBRARY}
         ${SDL2_TTF_LIBRARY}
@@ -494,6 +620,7 @@ target_link_libraries(Brakeza3D
         ${SWSCALE_LIBRARY}
         ${SWRESAMPLE_LIBRARY}
 )
+endif()
 
 # Profiler externo Tracy (third_party/tracy). Cliente en modo "on demand": no mide ni abre red
 # hasta que la aplicación Tracy se conecta. Con la opción OFF las macros de ProfilerZones.h quedan vacías.

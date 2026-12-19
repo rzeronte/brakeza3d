@@ -50,12 +50,8 @@ void AnimationData::cloneInto(Mesh3DAnimation& target) const
         dst.materialIndex = src.materialIndex;
         dst.name = src.name;
 
-        for (size_t f = 0; f < src.triangleVertices.size() / 3; f++) {
-            const Vertex3D& V1 = src.triangleVertices[f * 3 + 0];
-            const Vertex3D& V2 = src.triangleVertices[f * 3 + 1];
-            const Vertex3D& V3 = src.triangleVertices[f * 3 + 2];
-            dst.modelTriangles.push_back(new Triangle(V1, V2, V3, &target));
-        }
+        // modelTriangles NO se crean aquí: Mesh3DAnimation::EnsureModelTriangles los construye bajo demanda desde
+        // triangleVertices (física, rejilla...). Con miles de civiles eran ~0,4 MB por instancia que nadie leía.
 
         unsigned int sid = Brakeza::getNextUniqueObjectId();
         dst.submeshPickingId = sid;
@@ -76,19 +72,20 @@ void AnimationData::cloneInto(Mesh3DAnimation& target) const
 
     for (const auto& mat : materials) {
         if (mat.hasDiffuseTexture) {
-            Image* img = imageCache.getOrLoad(mat.diffuseTexturePath);
+            Image* img = imageCache.getOrLoadMaterial(mat.diffuseTexturePath);
             target.getModelTextures().push_back(img);
         } else {
             target.getModelTextures().push_back(new Image((GLuint)0, 1, 1));
         }
         if (mat.hasSpecularTexture) {
-            Image* img = imageCache.getOrLoad(mat.specularTexturePath);
+            Image* img = imageCache.getOrLoadMaterial(mat.specularTexturePath);
             target.getModelSpecularTextures().push_back(img);
         } else {
             target.getModelSpecularTextures().push_back(new Image((GLuint)0, 1, 1));
         }
     }
 
+    target.setLazyModelTriangles(true);
     target.setSourceFile(sourceFile);
     target.setSharedTextures(true);
 }

@@ -42,7 +42,8 @@ public:
             return;
         }
 
-        image->CreateSDLTexture();
+        // Sin SDL_Texture: el renderer de SDL es de software (ver ComponentWindow) y nadie dibuja esas texturas; era otra copia
+        // completa de cada imagen en RAM
         image->MakeAutoOGLImage();
         image->setAlreadyLoaded();
 

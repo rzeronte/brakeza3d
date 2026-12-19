@@ -159,11 +159,22 @@ void LUAIntegrationBasics(sol::state &lua)
             if (!Brakeza::get()->isValidObjectPointer(obj)) return;
             obj->setScriptTickRate(hz, scriptName.value_or(""));
         },
+        // obj:setScriptTickPeriod(segundos [, nombreScript]): ritmos por debajo de 1 Hz (4.0 = una vez cada 4 s). getScriptTickRate devuelve 1.
+        "setScriptTickPeriod", [](Object3D* obj, float seconds, sol::optional<std::string> scriptName) {
+            if (!Brakeza::get()->isValidObjectPointer(obj)) return;
+            obj->setScriptTickPeriod(seconds, scriptName.value_or(""));
+        },
         "getScriptTickRate", [](Object3D* obj, sol::optional<std::string> scriptName) -> int {
             if (!Brakeza::get()->isValidObjectPointer(obj)) return 0;
             return obj->getScriptTickRate(scriptName.value_or(""));
         },
-        "setName", &Object3D::setName,
+        // obj:setScriptExternalTick(nombreScript, bool): el script deja de ejecutar onUpdate por objeto; cuando le toca (mismo ritmo de
+        // setScriptTickRate/Period) el objeto entra en la cola que vacía ScriptTicks.take(nombreScript) desde un sistema central
+        "setScriptExternalTick", [](Object3D* obj, const std::string &scriptName, bool v) {
+            if (!Brakeza::get()->isValidObjectPointer(obj)) return;
+            obj->setScriptExternalTick(scriptName, v);
+        },
+        "setName", [](Object3D *o, const std::string &name) { Brakeza::get()->renameObject(o, name); },
         "getScale", &Object3D::getScale,
         "setScale", &Object3D::setScale,
         "getScaleV", &Object3D::getScaleV,
@@ -256,6 +267,11 @@ void LUAIntegrationBasics(sol::state &lua)
             if (!Brakeza::get()->isValidObjectPointer(obj)) { LOG_ERROR("[Object3D] setSelectable() llamado sobre un objeto invalido (Lua)"); return; }
             obj->setSelectable(v);
         },
+        "isPickable",         &Object3D::isPickable,
+        "setPickable", [](Object3D* obj, bool v) {
+            if (!Brakeza::get()->isValidObjectPointer(obj)) { LOG_ERROR("[Object3D] setPickable() llamado sobre un objeto invalido (Lua)"); return; }
+            obj->setPickable(v);
+        },
         "setHighlight",       &Object3D::setHighlight,
         "clearHighlight",     &Object3D::clearHighlight,
         "setFlash",           &Object3D::setFlash,
@@ -319,4 +335,33 @@ void LUAIntegrationBasics(sol::state &lua)
         }
     );
 
+    // Sistemas centrales que ejecutan el script de muchos objetos sin un onUpdate por objeto (Object3D::setScriptExternalTick):
+    //   local objs, dts = ScriptTicks.take("UnitController")   -- a quién le tocó desde la última vez y con qué delta
+    //   local prev = ScriptTicks.setDelta(dt) ... ScriptTicks.setDelta(prev)   -- Brakeza:getDeltaTime() devuelve dt mientras tanto (< 0 = sin)
+    lua["ScriptTicks"] = lua.create_table();
+    lua["ScriptTicks"]["take"] = [](const std::string &scriptName, sol::this_state ts) {
+        sol::state_view sv(ts);
+        auto v = ScriptLUA::takeExternalTicks(scriptName);
+        sol::table objs = sv.create_table(static_cast<int>(v.size()), 0);
+        sol::table dts  = sv.create_table(static_cast<int>(v.size()), 0);
+        auto *bz = Brakeza::get();
+        int n = 0;
+        for (auto &e : v) {
+            if (!bz->isValidObjectPointer(e.first) || e.first->isRemoved()) continue;
+            ++n;
+            objs[n] = e.first;
+            dts[n]  = e.second;
+        }
+        return std::make_tuple(objs, dts);
+    };
+    // ScriptTicks.setHandler(nombreScript, fn): fn() se llama cada frame tras los scripts de objeto (donde corrían sus onUpdate)
+    lua["ScriptTicks"]["setHandler"] = [](const std::string &scriptName, sol::protected_function fn) {
+        ScriptLUA::setExternalHandler(scriptName, fn);
+    };
+    lua["ScriptTicks"]["setDelta"] = [](float dt) {
+        auto *bz = Brakeza::get();
+        const float prev = bz->getScriptDeltaOverride();
+        bz->setScriptDeltaOverride(dt);
+        return prev;
+    };
 }

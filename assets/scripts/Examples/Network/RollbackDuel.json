@@ -1,0 +1,7 @@
+{
+	"codeFile":	"../assets/scripts/Examples/Network/RollbackDuel.lua",
+	"typesFile":	"../assets/scripts/Examples/Network/RollbackDuel.json",
+	"name":	"RollbackDuel",
+	"type":	"Global",
+	"types":	[]
+}

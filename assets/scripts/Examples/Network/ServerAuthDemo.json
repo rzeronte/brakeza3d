@@ -1,0 +1,7 @@
+{
+	"codeFile":	"../assets/scripts/Examples/Network/ServerAuthDemo.lua",
+	"typesFile":	"../assets/scripts/Examples/Network/ServerAuthDemo.json",
+	"name":	"ServerAuthDemo",
+	"type":	"Global",
+	"types":	[]
+}

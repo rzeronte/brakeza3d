@@ -8,6 +8,10 @@
  * License: GNU General Public License v3.0 (see LICENSE)
  */
 #include "../../include/LUA/BrakezaLuaBridge.h"
+#include <algorithm>
+#include <cmath>
+#include <limits>
+#include <vector>
 
 void LUAIntegrationBrakeza(sol::state &lua)
 {
@@ -38,6 +42,16 @@ void LUAIntegrationBrakeza(sol::state &lua)
         },
         // Lee un parámetro declarado por el proyecto en su sección "cli_params" (assets/projects/*.json),
         // resuelto contra --set key=value. El motor no sabe qué significa 'key' -- solo tipo/default.
+        // setCliParam(key, value): cambia en caliente un parámetro declarado (bool, número o texto). Lo verán getCliParam y, tras
+        // Components:Scripting():applyScriptConditions(), los scripts de proyecto con onlyWithCliParam / skipWithCliParam.
+        "setCliParam", [](Brakeza& b, const std::string& key, sol::object value) -> bool {
+            std::string v;
+            if (value.is<bool>()) v = value.as<bool>() ? "true" : "false";
+            else if (value.get_type() == sol::type::number) {
+                char buf[64]; snprintf(buf, sizeof(buf), "%.17g", value.as<double>()); v = buf;
+            } else if (value.is<std::string>()) v = value.as<std::string>();
+            return b.setCliParam(key, v);
+        },
         "getCliParam", [](Brakeza& b, const std::string& key) -> sol::object {
             auto it = Config::get()->cliParams.find(key);
             if (it == Config::get()->cliParams.end()) return sol::nil;
@@ -58,6 +72,47 @@ void LUAIntegrationBrakeza(sol::state &lua)
             if (o->getTypeObject() == ObjectType::LightSpot) return sol::make_object(lua, static_cast<LightSpot*>(o));
             if (o->getTypeObject() == ObjectType::LightPoint) return sol::make_object(lua, static_cast<LightPoint*>(o));
             return sol::nil;
+        },
+        // Mallas de escena cuyo nombre empieza por alguno de los prefijos dados, como tablas {obj (con su tipo real),
+        // id, name, model (fichero), animated, look (fichero + texturas de sus materiales, separado por '|'), loaded}.
+        // Sin las borradas. Pensado para recorrer de vez en cuando (p. ej. qué replicar en red), no cada frame.
+        "findMeshesByPrefix", [](Brakeza* b, const sol::table& prefixes, sol::this_state st) -> sol::table {
+            sol::state_view lua(st);
+            std::vector<std::string> list;
+            for (size_t i = 1; i <= prefixes.size(); i++) {
+                sol::optional<std::string> p = prefixes[i];
+                if (p && !p->empty()) list.push_back(*p);
+            }
+            sol::table out = lua.create_table();
+            int n = 1;
+            for (auto *o : b->copySceneObjects()) {
+                if (o == nullptr || o->isRemoved()) continue;
+                const ObjectType type = o->getTypeObject();
+                if (type != ObjectType::Mesh3D && type != ObjectType::Mesh3DAnimation) continue;
+                const std::string &name = o->getName();
+                bool match = false;
+                for (const auto &p : list) if (name.compare(0, p.size(), p) == 0) { match = true; break; }
+                if (!match) continue;
+                auto *mesh = static_cast<Mesh3D *>(o);
+                sol::table t = lua.create_table();
+                if (type == ObjectType::Mesh3DAnimation) t["obj"] = static_cast<Mesh3DAnimation *>(o);
+                else t["obj"] = mesh;
+                t["id"] = o->getId();
+                t["name"] = name;
+                t["animated"] = type == ObjectType::Mesh3DAnimation;
+                std::string model = mesh->getModelFile();
+                std::string look = model;
+                const auto &textures = mesh->getModelTextures();
+                for (auto *img : textures) {
+                    look += '|';
+                    if (img != nullptr) look += img->getFileName().c_str();
+                }
+                t["model"] = model;
+                t["look"] = look;
+                t["loaded"] = !textures.empty();
+                out[n++] = t;
+            }
+            return out;
         },
         // Diagnóstico: todos los objetos de escena como tablas {name, type (ObjectType),
         // x, y, z, scripts (nº de scripts enganchados), removed, enabled}
@@ -220,6 +275,109 @@ void LUAIntegrationBrakeza(sol::state &lua)
             [](Grid3D& g, Color color) { g.drawDebug(color); }
         ),
         "isCellWalkable", &Grid3D::isCellWalkable,
+        // String-pulling de una ruta ya calculada (antes en Lua, Movement.smoothPath: unos 4 ms por ruta larga en batalla).
+        // smoothPath(waypoints {{x=,z=},...}, minX, minZ, worldSize, gridSize, useCost) -> subconjunto de los mismos waypoints.
+        // Desde un ancla avanza al waypoint más lejano con el segmento directo transitable (salto exponencial + bisección);
+        // con useCost, el atajo tampoco puede pisar más calzada (coste > 1) que el tramo original + 3,5 m. Mismo criterio que
+        // la versión Lua: celdas < 1,5 m con recorrido DDA (y las dos vecinas en las esquinas exactas); si no, muestreo cada ~3,5 m.
+        "smoothPath", [](Grid3D& g, sol::table wps, double minX, double minZ, double size, int gs, bool useCost, sol::this_state ts) {
+            sol::state_view lua(ts);
+            const int n = static_cast<int>(wps.size());
+            if (n <= 2 || gs <= 0 || size <= 0.0) return wps;
+            std::vector<double> px(n), pz(n);
+            for (int i = 0; i < n; i++) {
+                sol::table w = wps[i + 1];
+                px[i] = w.get_or("x", 0.0);
+                pz[i] = w.get_or("z", 0.0);
+            }
+            const double cell = size / static_cast<double>(gs);
+            auto toGrid = [&](double w, double mn) {
+                return std::max(0, std::min(gs - 1, static_cast<int>(std::floor((w - mn) / size * static_cast<double>(gs)))));
+            };
+            auto clampC = [&](int c) { return std::max(0, std::min(gs - 1, c)); };
+            auto clearCells = [&](double x1, double z1, double x2, double z2) {
+                const double fx1 = (x1 - minX) / cell, fz1 = (z1 - minZ) / cell;
+                const double fx2 = (x2 - minX) / cell, fz2 = (z2 - minZ) / cell;
+                int cx = static_cast<int>(std::floor(fx1)), cz = static_cast<int>(std::floor(fz1));
+                const int ex = static_cast<int>(std::floor(fx2)), ez = static_cast<int>(std::floor(fz2));
+                const double dx = fx2 - fx1, dz = fz2 - fz1;
+                const int sx = dx > 0 ? 1 : -1, sz = dz > 0 ? 1 : -1;
+                const double inf = std::numeric_limits<double>::infinity();
+                const double tDx = dx != 0 ? std::abs(1.0 / dx) : inf;
+                const double tDz = dz != 0 ? std::abs(1.0 / dz) : inf;
+                double tMx = dx != 0 ? ((dx > 0 ? (cx + 1 - fx1) : (fx1 - cx)) * tDx) : inf;
+                double tMz = dz != 0 ? ((dz > 0 ? (cz + 1 - fz1) : (fz1 - cz)) * tDz) : inf;
+                const int iters = std::abs(ex - cx) + std::abs(ez - cz) + 2;
+                for (int k = 0; k < iters; k++) {
+                    if (!g.isCellWalkable(clampC(cx), clampC(cz))) return false;
+                    if (cx == ex && cz == ez) return true;
+                    if (tMx < tMz) { cx += sx; tMx += tDx; }
+                    else if (tMz < tMx) { cz += sz; tMz += tDz; }
+                    else {
+                        if (!g.isCellWalkable(clampC(cx + sx), clampC(cz))) return false;
+                        if (!g.isCellWalkable(clampC(cx), clampC(cz + sz))) return false;
+                        cx += sx; cz += sz; tMx += tDx; tMz += tDz;
+                    }
+                }
+                return true;
+            };
+            auto segmentClear = [&](double x1, double z1, double x2, double z2) {
+                if (cell < 1.5) return clearCells(x1, z1, x2, z2);
+                const double dist = std::sqrt((x2 - x1) * (x2 - x1) + (z2 - z1) * (z2 - z1));
+                if (dist < 0.001) return true;
+                const int steps = std::max(1, static_cast<int>(std::ceil(dist / 3.5)));
+                for (int i = 0; i <= steps; i++) {
+                    const double t = static_cast<double>(i) / static_cast<double>(steps);
+                    if (!g.isCellWalkable(toGrid(x1 + (x2 - x1) * t, minX), toGrid(z1 + (z2 - z1) * t, minZ))) return false;
+                }
+                return true;
+            };
+            auto roadLen = [&](double x1, double z1, double x2, double z2) {
+                const double dist = std::sqrt((x2 - x1) * (x2 - x1) + (z2 - z1) * (z2 - z1));
+                if (dist < 0.001) return 0.0;
+                const int steps = std::max(1, static_cast<int>(std::ceil(dist / 3.5)));
+                const double stepLen = dist / static_cast<double>(steps);
+                double road = 0.0;
+                for (int i = 0; i <= steps; i++) {
+                    const double t = static_cast<double>(i) / static_cast<double>(steps);
+                    if (g.getCellCost(toGrid(x1 + (x2 - x1) * t, minX), toGrid(z1 + (z2 - z1) * t, minZ)) > 1.0) road += stepLen;
+                }
+                return road;
+            };
+            std::vector<double> roadCum;
+            if (useCost) {
+                roadCum.assign(n, 0.0);
+                for (int k = 1; k < n; k++) roadCum[k] = roadCum[k - 1] + roadLen(px[k - 1], pz[k - 1], px[k], pz[k]);
+            }
+            auto reachable = [&](int a, int j) {
+                bool ok = segmentClear(px[a], pz[a], px[j], pz[j]);
+                if (ok && useCost) ok = roadLen(px[a], pz[a], px[j], pz[j]) <= (roadCum[j] - roadCum[a]) + 3.5;
+                return ok;
+            };
+            sol::table out = lua.create_table(n, 0);
+            int outN = 0;
+            out[++outN] = wps[1];
+            int anchor = 0;
+            const int last = n - 1;
+            while (anchor < last) {
+                int lo = anchor + 1, step = 1, hi = -1;
+                while (lo < last) {
+                    const int j = std::min(lo + step, last);
+                    if (reachable(anchor, j)) { lo = j; step *= 2; }
+                    else { hi = j; break; }
+                }
+                if (hi >= 0) {
+                    int a = lo + 1, b = hi - 1;
+                    while (a <= b) {
+                        const int m = (a + b) / 2;
+                        if (reachable(anchor, m)) { lo = m; a = m + 1; } else { b = m - 1; }
+                    }
+                }
+                out[++outN] = wps[lo + 1];
+                anchor = lo;
+            }
+            return out;
+        },
         "snapToWalkable", &Grid3D::snapToWalkable,
         "snapToWalkableToward", &Grid3D::snapToWalkableToward,
         // 7º argumento opcional (ignoreCosts): A* sin costes de calzada/muros, para rutas de combate.

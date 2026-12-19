@@ -1,0 +1,43 @@
+{
+	"codeFile": "../assets/scripts/Examples/ParticlesAndCrowds/NuclearExplosion.lua",
+	"typesFile": "../assets/scripts/Examples/ParticlesAndCrowds/NuclearExplosion.json",
+	"name": "NuclearExplosion",
+	"type": "Global",
+	"types": [
+		{
+			"name": "nukeScale",
+			"type": "float",
+			"value": 1.0
+		},
+		{
+			"name": "autoDetonate",
+			"type": "int",
+			"value": 1
+		},
+		{
+			"name": "autoInterval",
+			"type": "float",
+			"value": 20.0
+		},
+		{
+			"name": "cameraDistance",
+			"type": "float",
+			"value": 52.0
+		},
+		{
+			"name": "keyboard",
+			"type": "int",
+			"value": 1
+		},
+		{
+			"name": "exclusive",
+			"type": "int",
+			"value": 0
+		},
+		{
+			"name": "startVariant",
+			"type": "int",
+			"value": 1
+		}
+	]
+}

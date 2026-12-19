@@ -18,7 +18,9 @@
 // misma referencia (freq/44100.0f -> pitch).
 static ma_decoder_config decoderConfigFor()
 {
-    return ma_decoder_config_init(ma_format_f32, 2, 44100);
+    // s16: la mitad de memoria que f32 y sin perdida audible (las fuentes son mp3/wav de 16 bits); el engine de
+    // miniaudio convierte al mezclar. Todo el sonido (musica incluida) vive decodificado en RAM.
+    return ma_decoder_config_init(ma_format_s16, 2, 44100);
 }
 
 SoundPackage::~SoundPackage()
@@ -36,6 +38,10 @@ SoundPackage::~SoundPackage()
 
 void SoundPackage::addItem(const std::string &srcSound, std::string label, SoundPackageItemType type)
 {
+    // Ya cargado con esa etiqueta: no decodificar otra vez. Volver a cargar el mismo sounds.json (cada script que lo
+    // pide, cada reinicio de partida) duplicaba TODO el audio decodificado en memoria, unos cientos de MB por carga.
+    if (getByLabel(label) != nullptr) return;
+
     auto *item = new SoundPackageItem();
     item->type  = type;
     item->label = std::move(label);

@@ -38,9 +38,18 @@ public:
 
     void fnProcess()
     {
+#if defined(__EMSCRIPTEN__) && !defined(__EMSCRIPTEN_PTHREADS__)
+        // Sin hilos (web) la malla se carga en este mismo hilo: esperar aquí bloquearía para siempre.
+        // Se aplaza el trabajo y el pool lo vuelve a intentar en otro frame.
+        if (!mesh->isLoaded() && !mesh->isLoadFailed()) {
+            deferred = true;
+            return;
+        }
+#else
         while (!mesh->isLoaded() && !mesh->isLoadFailed()) {
             std::this_thread::sleep_for(std::chrono::milliseconds(1));
         }
+#endif
         if (mesh->isLoadFailed()) {
             LOG_ERROR("[ThreadJobMakeRigidBody] mesh load failed, skipping rigid body for '%s'", mesh->getName().c_str());
             return;

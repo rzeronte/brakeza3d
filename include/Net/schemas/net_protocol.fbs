@@ -1,0 +1,85 @@
+// Protocolo de sesión del motor (L1). Solo mensajes del motor: la carga del juego va en Payload.data como bytes
+// escritos con NetWriter. Tras cambiarlo: regenerar include/Net/generated/ (target CMake net_protocol_flatc, necesita
+// flatc 25.12.19) y, si el cambio es incompatible, subir Net::kProtocolVersion (NetTypes.h).
+
+// "NetProto" y no "Brakeza.NetProto": un namespace Brakeza chocaría con la clase global Brakeza
+namespace NetProto;
+
+enum SyncModel : ubyte { None = 0, Lockstep = 1, ServerAuth = 2, Rollback = 3 }
+
+// Cliente -> host, primer mensaje tras conectar
+table Hello {
+  protocol: uint;
+  game_id: string;
+  game_version: string;
+  name: string;
+}
+
+// Host -> cliente: aceptado
+table Welcome {
+  peer: ushort;
+  tick_rate: ushort;
+  model: SyncModel;
+  seed: ulong;
+  start_tick: uint;
+  host_name: string;
+}
+
+// Host -> cliente: rechazado (versión, juego, sala llena...)
+table Reject {
+  reason: string;
+}
+
+table PeerInfo {
+  peer: ushort;
+  name: string;
+}
+
+// Host -> cliente nuevo: todos los peers de la sesión (incluido el host)
+table PeerList {
+  peers: [PeerInfo];
+}
+
+table PeerJoined {
+  peer: ushort;
+  name: string;
+}
+
+table PeerLeft {
+  peer: ushort;
+  reason: string;
+}
+
+// Simétricos: cualquiera de los dos lados pregunta y el otro contesta con su hora y su tick
+table Ping {
+  seq: uint;
+  sent_us: long;
+}
+
+table Pong {
+  seq: uint;
+  sent_us: long;      // eco del Ping
+  remote_us: long;    // reloj de quien contesta
+  remote_tick: uint;
+}
+
+table Chat {
+  from: ushort;
+  text: string;
+}
+
+// Carga genérica del juego (comandos, snapshots, eventos) para las fases siguientes
+table Payload {
+  tick: uint;
+  from: ushort;
+  data: [ubyte];
+}
+
+union Message { Hello, Welcome, Reject, PeerList, PeerJoined, PeerLeft, Ping, Pong, Chat, Payload }
+
+table Envelope {
+  msg: Message;
+}
+
+root_type Envelope;
+file_identifier "BZN1";

@@ -53,6 +53,7 @@ private:
     std::atomic<size_t> maxEnqueuedCallbacks;
 
     void spawnWorkers(size_t n);
+    bool runOneQueuedTaskInline();       // web sin hilos: ejecuta un trabajo de la cola en este hilo
 
     // Crea el wrapper que ejecuta job->function() en el worker y encola job->callback() al hilo
     // principal. Si el job sale con deferred=true, se reencola a sí mismo (misma epoch) en vez

@@ -155,7 +155,9 @@ void ShaderOGLRenderForward::render(
     render->ApplyDepthMask(settings.writeDepth);
     render->ApplyCulling(settings.culling);
 
+    Profiler::setDrawObject(&o->getName());
     DrawMeshGeometry(GL_TRIANGLES, indexBuffer, indexCount, size, "RenderForward:149");
+    Profiler::setDrawObject(nullptr);
 
     glDisableVertexAttribArray(0);
     glDisableVertexAttribArray(1);

@@ -82,13 +82,26 @@ void Mesh3DAnimationDrawerGUI::DrawPropertiesGUI(Mesh3DAnimation *o)
                         "Auto: this object follows Animation LOD (Render menu). Always full rate: its pose is recalculated every frame (hero, cutscene characters).")) {
                     o->setAnimLODMode(mode == 1 ? AnimLODMode::Off : AnimLODMode::Auto);
                 }
+                GUIFields::Check("LOD while selected", &Mesh3DAnimation::lodPreviewSelected,
+                    "On: the selected object follows the LOD like any other, so you can see the pose rate change as the camera moves away. "
+                    "Off: selecting an object forces it to animate every frame. Editor session only, not saved.");
                 if (!Mesh3DAnimation::lodSettings.enabled) {
                     GUIFields::Text("State", "%s", "Animation LOD is off (Render menu)");
                 } else {
                     static const char *tierNames[] = { "Full rate", "Mid rate", "Far rate", "Full rate (forced)" };
                     const int t = static_cast<int>(o->getAnimLODTier());
-                    GUIFields::Text("Tier", "%s", tierNames[t >= 0 && t < 4 ? t : 3]);
-                    GUIFields::Text("Screen size", "%.0f px", o->getAnimLODPixels());
+                    const auto &cfg = Mesh3DAnimation::lodSettings;
+                    const float px = o->getAnimLODPixels();
+                    if (t == static_cast<int>(AnimLODTier::Disabled)) {
+                        // Forzado a pleno ritmo: decir por qué y qué tramo le tocaría por tamaño (seleccionarlo en el editor lo fuerza)
+                        static const char *why[] = { "", "mode: always full rate", "selected in the editor", "active bone colliders" };
+                        const int f = o->getAnimLODForcedBy();
+                        const char *would = px >= cfg.fullDetailPx ? "full" : (px >= cfg.farPx ? "mid" : "far");
+                        GUIFields::Text("Tier", "Full rate (forced: %s; by size: %s)", (f > 0 && f < 4) ? why[f] : "first pose", would);
+                    } else {
+                        GUIFields::Text("Tier", "%s", tierNames[t >= 0 && t < 4 ? t : 3]);
+                    }
+                    GUIFields::Text("Screen size", "%.0f px", px);
                     if (o->getAnimLODHz() > 0.0f) GUIFields::Text("Pose rate", "%.0f Hz%s", o->getAnimLODHz(), o->isPoseHeld() ? "  (held this frame)" : "");
                     else GUIFields::Text("Pose rate", "%s", "every frame");
                 }

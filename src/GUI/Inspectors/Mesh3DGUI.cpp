@@ -15,6 +15,7 @@
 #include "../../../include/GUI/Widgets/GUIFields.h"
 #include "../../../include/Components/ComponentRender.h"
 #include "../../../include/Config.h"
+#include "../../../include/Render/CrowdLOD.h"
 
 void Mesh3DGUI::DrawGeometryLODSettings(float labelWidth, float valueWidth)
 {
@@ -78,6 +79,34 @@ void Mesh3DGUI::DrawGeometryLODSettings(float labelWidth, float valueWidth)
             100 - 100 * st.trianglesDrawn / st.trianglesFull);
     }
     GUIFields::Text("Generated", "%d levels in %.2f s", GeometryLOD::levelsBuilt, GeometryLOD::buildSecondsTotal);
+}
+
+void Mesh3DGUI::DrawCrowdLODSettings(float labelWidth, float valueWidth)
+{
+    auto &c = CrowdLOD::settings;
+    GUIFields::Section lod("Crowd LOD", labelWidth, valueWidth);
+    if (!lod) return;
+
+    GUIFields::Check("Enabled", &c.enabled,
+        "Crowd agents (Crowd.add) that are INSIDE a packed group (many neighbors around them, on every side) drop one more step of "
+        "animation and geometry detail than their on-screen size asks for. Units on the edge of the group, the ones you see, keep their "
+        "detail. Never applied to selected objects, objects with LOD Off or objects bigger than 'Keep above'. Saved with the project (crowdLOD).");
+    if (!c.enabled) ImGui::BeginDisabled();
+    bool changed = false;
+    changed |= GUIFields::Float("Range", &c.range, 0.05f, 0.5f, 30.0f, "%.1f u", "Neighbors are counted within this distance.");
+    changed |= GUIFields::Int("Enter at", &c.enterNeighbors, 0.1f, 1, 64, "%d neighbors", "Neighbors needed to count as inside a group.");
+    changed |= GUIFields::Int("Leave below", &c.exitNeighbors, 0.1f, 0, 64, "%d neighbors", "Hysteresis: it leaves the group under this count.");
+    changed |= GUIFields::Int("Surrounded", &c.interiorSectors, 0.05f, 1, 8, "%d / 8 sides",
+        "How many of the 8 directions around it (45 degrees each) need a neighbor. 7-8 = only the inner units of the group; lower values include the edge.");
+    changed |= GUIFields::Int("Animation drop", &c.animDrop, 0.05f, 0, 3, "%d steps", "Animation steps dropped: full -> mid -> far -> crowd rate.");
+    changed |= GUIFields::Float("Crowd rate", &c.crowdHz, 0.5f, 1.0f, 60.0f, "%.0f Hz", "Pose updates per second of the extra step below 'far'.");
+    changed |= GUIFields::Int("Geometry drop", &c.geoDrop, 0.05f, 0, 2, "%d levels", "Geometry LOD levels dropped (needs Geometry LOD on).");
+    changed |= GUIFields::Float("Keep above", &c.keepPx, 1.0f, 0.0f, 4000.0f, "%.0f px", "Objects at least this big on screen never drop detail (close-ups).");
+    if (changed) CrowdLOD::Sanitize();
+    if (!c.enabled) ImGui::EndDisabled();
+
+    const auto &st = CrowdLOD::stats;
+    GUIFields::Text("Last frame", "%d agents | %d inside | %d anim | %d geo", st.agents, st.interior, st.animDropped, st.geoDropped);
 }
 
 void Mesh3DGUI::DrawPropertiesGUI(Mesh3D *o)

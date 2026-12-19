@@ -56,18 +56,18 @@ void SelectionManager::setSelectedObject(Object3D *o)
 {
     selectedObjects.clear();
     if (o != nullptr) selectedObjects.push_back(o);
+    selVersion++;
 }
 
 void SelectionManager::addToSelection(Object3D *o)
 {
     if (o == nullptr) return;
-    for (auto* existing : selectedObjects) {
-        if (existing == o) {
-            removeFromSelection(o);
-            return;
-        }
+    if (isObjectInSelection(o)) {
+        removeFromSelection(o);
+        return;
     }
     selectedObjects.push_back(o);
+    selVersion++;
 }
 
 void SelectionManager::removeFromSelection(const Object3D *o)
@@ -77,19 +77,29 @@ void SelectionManager::removeFromSelection(const Object3D *o)
             [o](const Object3D* obj) { return obj == o; }),
         selectedObjects.end()
     );
+    selVersion++;
 }
 
 void SelectionManager::clearSelection()
 {
     selectedObjects.clear();
+    selVersion++;
 }
 
 bool SelectionManager::isObjectInSelection(const Object3D *o) const
 {
-    for (const auto* obj : selectedObjects) {
-        if (obj == o) return true;
+    if (selectedObjects.size() <= 16) {
+        for (const auto* obj : selectedObjects) {
+            if (obj == o) return true;
+        }
+        return false;
     }
-    return false;
+    if (selSetVersion != selVersion) {
+        selSet.clear();
+        selSet.insert(selectedObjects.begin(), selectedObjects.end());
+        selSetVersion = selVersion;
+    }
+    return selSet.count(o) != 0;
 }
 
 void SelectionManager::DrawSelectionRectFill() const
@@ -240,7 +250,7 @@ void SelectionManager::update()
         isRectSelecting = false;
         auto window = Components::get()->Window();
         const auto ids = window->readAsyncPickingRect();
-        if (!pendingClickCtrl) selectedObjects.clear();
+        if (!pendingClickCtrl) { selectedObjects.clear(); selVersion++; }
         std::vector<Object3D*> candidates;
         for (unsigned int id : ids) {
             Object3D *o = Brakeza::get()->getObjectById(id);
@@ -268,6 +278,7 @@ void SelectionManager::update()
             else                                                        candidates.clear();
         }
         for (Object3D *o : candidates) selectedObjects.push_back(o);
+        selVersion++;
         rectSelectionDone = true;
         LOG_MESSAGE("[Selection] Rect selection: %zu objects", selectedObjects.size());
         return;
@@ -291,5 +302,6 @@ void SelectionManager::update()
         selectedObjects.clear();
         if (clicked != nullptr && clicked->isEnabled() && clicked->isSelectable())
             selectedObjects.push_back(clicked);
+        selVersion++;
     }
 }

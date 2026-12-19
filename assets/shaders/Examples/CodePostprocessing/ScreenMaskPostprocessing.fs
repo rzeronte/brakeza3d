@@ -12,7 +12,7 @@ out vec4 FragColor;
 void main()
 {
     // Normalizar dt para que oscile entre 0.0 y 1.0
-    float timeFactor = mod(et, 1);
+    float timeFactor = mod(et, 1.0);
 
     // Obtener la máscara de ruido
     float mask = texture(noise, TexCoords).r;

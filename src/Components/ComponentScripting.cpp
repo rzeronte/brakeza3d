@@ -14,6 +14,7 @@
 #include "../../include/Render/UndoManager.h"
 #include "../../include/Misc/AssetPaths.h"
 #include "../../include/Components/ComponentScripting.h"
+#include "../../include/Loaders/ProjectLoader.h"
 #include "../../include/Misc/Logging.h"
 #include "../../include/Brakeza.h"
 #include "../../include/Render/Profiler.h"
@@ -74,6 +75,12 @@ void ComponentScripting::onUpdate()
         // La matriz de cámara (UBO) la refresca ComponentRender::onUpdate, que va DESPUÉS de los scripts: lo que un script dibuja
         // directo (tinte/contorno de edificios...) usaba la de la trama anterior y, con la cámara moviéndose, iba un frame retrasado.
         Components::get()->Render()->UpdateCameraUBO();
+        if (scriptConditionsPending) {
+            scriptConditionsPending = false;
+            int added = 0, removed = 0;
+            ProjectLoader::ApplyScriptConditions(added, removed);
+            LOG_MESSAGE("[Scripting] Script conditions applied: %d loaded, %d unloaded", added, removed);
+        }
         RunScripts();
         // El CrowdSolver ya NO corre aqui: tras los scripts globales aun faltan los de objeto (UnitController...), que corren en
         // ComponentRender::onUpdateSceneObjects; el solver va justo despues de ellos (ver alli) para corregir la posicion final del fotograma.
@@ -115,6 +122,7 @@ void ComponentScripting::PlayLUAScripts()
 void ComponentScripting::StopLUAScripts()
 {
     LOG_MESSAGE("LUA Scripts state changed to STOP");
+    ScriptLUA::ClearExternalHandlers();
 
     Components::get()->Camera()->setEnabled(true);
     Components::get()->Scripting()->setEnabled(false);
@@ -373,7 +381,7 @@ void ComponentScripting::InitLUATypes()
 {
     LOG_MESSAGE("[Scripting] Init LUA Global types");
 
-    lua.open_libraries(sol::lib::base, sol::lib::math, sol::lib::table, sol::lib::string, sol::lib::package, sol::lib::io);
+    lua.open_libraries(sol::lib::base, sol::lib::math, sol::lib::table, sol::lib::string, sol::lib::package, sol::lib::io, sol::lib::coroutine);
 #if defined(SOL_LUAJIT)
     // LuaJIT: jit.* (opt, profile: muestreo de scripts), ffi y bit
     lua.open_libraries(sol::lib::jit, sol::lib::ffi, sol::lib::bit32);
@@ -381,6 +389,50 @@ void ComponentScripting::InitLUATypes()
     // vacia y vuelve a compilar una y otra vez: medido en la batalla 100v100, ~11 % del frame compilando; con estos limites 4 %
     // y el frame baja de ~46 a ~40 ms (2026-10-14).
     lua.script("jit.opt.start('maxtrace=4000', 'maxrecord=8000', 'maxmcode=8192', 'sizemcode=128', 'maxside=400', 'maxsnap=2000')");
+#else
+    // Lua 5.2 (builds sin LuaJIT, p. ej. Linux con la Lua del sistema): no hay setfenv/getfenv. Se emulan con el upvalue _ENV
+    // para los scripts que cambian el entorno de sus funciones. Cada función recibe su propia celda _ENV la primera vez, para
+    // que cambiar el entorno de una no cambie el de las demás del mismo fichero.
+    lua.open_libraries(sol::lib::debug);
+    lua.script(R"LUA(
+local dbg = debug
+local function envIndex(fn)
+    local i = 1
+    while true do
+        local name = dbg.getupvalue(fn, i)
+        if name == "_ENV" then return i end
+        if name == nil then return nil end
+        i = i + 1
+    end
+end
+local function target(f, level)
+    if type(f) == "function" then return f end
+    local info = dbg.getinfo((f or 1) + level, "f")
+    return info and info.func
+end
+local own = setmetatable({}, { __mode = "k" })
+function setfenv(f, env)
+    local fn = target(f, 2)
+    if fn == nil then return nil end
+    local i = envIndex(fn)
+    if i == nil then return fn end
+    if not own[fn] then
+        local cell = env
+        dbg.upvaluejoin(fn, i, function() return cell end, 1)
+        own[fn] = true
+    end
+    dbg.setupvalue(fn, i, env)
+    return fn
+end
+function getfenv(f)
+    local fn = target(f, 2)
+    if fn == nil then return _G end
+    local i = envIndex(fn)
+    if i == nil then return _G end
+    local _, v = dbg.getupvalue(fn, i)
+    return v
+end
+)LUA");
 #endif
     UpdateScriptSearchPath();
 

@@ -140,7 +140,13 @@ void ComponentWindow::InitWindow()
     }
     LOG_MESSAGE("[Window] Drivers for rendering: %s", drivers.c_str());
 
-    if (SDL_Init(SDL_INIT_EVERYTHING) < 0) {
+#ifdef __EMSCRIPTEN__
+    // El SDL de Emscripten no tiene haptic: SDL_INIT_EVERYTHING falla entero
+    const Uint32 sdlInitFlags = SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_TIMER | SDL_INIT_EVENTS | SDL_INIT_JOYSTICK | SDL_INIT_GAMECONTROLLER;
+#else
+    const Uint32 sdlInitFlags = SDL_INIT_EVERYTHING;
+#endif
+    if (SDL_Init(sdlInitFlags) < 0) {
         LOG_ERROR("[Window] SDL could not initialize! SDL_Error: %s", SDL_GetError());
         exit(-1);
     }
@@ -149,8 +155,15 @@ void ComponentWindow::InitWindow()
     SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE,   24);
     SDL_GL_SetAttribute(SDL_GL_STENCIL_SIZE, 8);
     SDL_GL_SetAttribute(SDL_GL_ACCELERATED_VISUAL, 1 );
+#ifdef __EMSCRIPTEN__
+    // WebGL2 = OpenGL ES 3.0
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
+    SDL_GL_SetAttribute( SDL_GL_CONTEXT_MAJOR_VERSION, 3 );
+    SDL_GL_SetAttribute( SDL_GL_CONTEXT_MINOR_VERSION, 0 );
+#else
     SDL_GL_SetAttribute( SDL_GL_CONTEXT_MAJOR_VERSION, 4 );
     SDL_GL_SetAttribute( SDL_GL_CONTEXT_MINOR_VERSION, 3 );
+#endif
     // BZ_GL_DEBUG=1: contexto de depuracion (sin el flag, muchos drivers -Intel entre ellos- no emiten mensajes de GL)
     if (const char* dbgFlag = std::getenv("BZ_GL_DEBUG"); dbgFlag != nullptr && dbgFlag[0] == '1') {
         SDL_GL_SetAttribute(SDL_GL_CONTEXT_FLAGS, SDL_GL_CONTEXT_DEBUG_FLAG);
@@ -162,7 +175,11 @@ void ComponentWindow::InitWindow()
         SDL_WINDOWPOS_UNDEFINED,
         SETUP->screenWidth,
         SETUP->screenHeight,
+#ifdef __EMSCRIPTEN__
+        SDL_WINDOW_OPENGL       // en la web el tamaño lo fija el canvas; MAXIMIZED lo deja a 0x0 si la pestaña no está visible
+#else
         SDL_WINDOW_OPENGL | SDL_WINDOW_INPUT_FOCUS | SDL_WINDOW_RESIZABLE | SDL_WINDOW_MAXIMIZED
+#endif
     );
 
     // Icono lo antes posible (antes de GL/renderer/glew) + bombear mensajes: la barra de tareas
@@ -196,6 +213,9 @@ void ComponentWindow::InitWindow()
         LOG_ERROR("[Window] SDL_CreateSoftwareRenderer failed: %s", SDL_GetError());
     }
     SDL_GL_GetDrawableSize(window, &widthRender, &heightRender);
+#ifdef __EMSCRIPTEN__
+    if (widthRender <= 0 || heightRender <= 0) { widthRender = SETUP->screenWidth; heightRender = SETUP->screenHeight; }
+#endif
 
     LOG_MESSAGE("[Window] Current video driver: %s", SDL_GetCurrentVideoDriver());
 
@@ -208,6 +228,10 @@ void ComponentWindow::InitWindow()
     ResetOpenGLSettings();
     // Contexto core: sin glewExperimental GLEW consulta glGetString(GL_EXTENSIONS) (invalido en core) y
     // deja punteros de funcion a nulo en algunos drivers (Intel) -> llamada a la direccion 0.
+#ifdef __EMSCRIPTEN__
+    // Sin GLEW: Emscripten enlaza las funciones de WebGL2 directamente
+    LOG_MESSAGE("[Window] WebGL %s | %s | %s", reinterpret_cast<const char*>(glGetString(GL_VERSION)), reinterpret_cast<const char*>(glGetString(GL_RENDERER)), reinterpret_cast<const char*>(glGetString(GL_VENDOR)));
+#else
     glewExperimental = GL_TRUE;
     const GLenum glewStatus = glewInit();
     glGetError();   // glewInit deja un GL_INVALID_ENUM residual en contexto core
@@ -229,6 +253,7 @@ void ComponentWindow::InitWindow()
             "OpenGL 4.3 is required but not available on this GPU/driver.\nUpdate your graphics driver (or run the game on the dedicated GPU).", window);
         exit(-1);
     }
+#endif
     BZ_GPU_CONTEXT();
     // Antes forzaba vsync ON a fuego (SDL_GL_SetSwapInterval(1)) ignorando Config::V_SYNC -- si
     // un proyecto se guardaba con V_SYNC=false, al reabrirlo el estado REAL de OpenGL seguía en
@@ -238,6 +263,50 @@ void ComponentWindow::InitWindow()
     ApplyVSync(Config::get()->V_SYNC);
 }
 
+// Regulador del V-Sync. En ventana (composición del escritorio) el modo adaptativo no se respeta: un frame que no llega al refresco
+// espera igualmente al siguiente y los FPS caen a Hz/2, Hz/3... (500 unidades en el RTS: 41 ms con vsync, 23,5 ms sin él). Mide el
+// trabajo del frame sin la espera del swap y, si de media no llega al periodo del monitor, suspende el vsync; lo repone cuando sobra
+// margen (80 % del periodo). Al menos 1 s entre cambios para que no oscile. Solo actúa con V_SYNC activado.
+namespace {
+    struct VSyncGovernor {
+        bool suspended = false;
+        double workMs = 0.0;      // media exponencial del trabajo por frame, sin la espera del swap
+        double sinceSwitchMs = 0.0;
+        double periodMs = 0.0;
+        Uint64 lastSwapEnd = 0;
+    } vsyncGov;
+
+    void GovernVSync(SDL_Window *window, Uint64 swapStart, Uint64 swapEnd)
+    {
+        auto &g = vsyncGov;
+        if (!Config::get()->V_SYNC) { g.suspended = false; g.lastSwapEnd = swapEnd; return; }
+        if (g.periodMs <= 0.0) {
+            SDL_DisplayMode mode;
+            const int idx = SDL_GetWindowDisplayIndex(window);
+            g.periodMs = (idx >= 0 && SDL_GetCurrentDisplayMode(idx, &mode) == 0 && mode.refresh_rate > 0) ? 1000.0 / mode.refresh_rate : 1000.0 / 60.0;
+        }
+        if (g.lastSwapEnd != 0) {
+            const double toMs = 1000.0 / (double) SDL_GetPerformanceFrequency();
+            const double frameMs = (double) (swapEnd - g.lastSwapEnd) * toMs;
+            const double workMs = frameMs - (double) (swapEnd - swapStart) * toMs;
+            if (workMs >= 0.0 && frameMs < 1000.0) g.workMs = g.workMs <= 0.0 ? workMs : g.workMs * 0.9 + workMs * 0.1;
+            g.sinceSwitchMs += frameMs;
+            if (g.sinceSwitchMs >= 1000.0) {
+                if (!g.suspended && g.workMs > g.periodMs) {
+                    SDL_GL_SetSwapInterval(0);
+                    g.suspended = true; g.sinceSwitchMs = 0.0;
+                    LOG_MESSAGE("[Window] V-Sync suspended: frame %.1f ms > refresh %.1f ms", g.workMs, g.periodMs);
+                } else if (g.suspended && g.workMs < g.periodMs * 0.8) {
+                    if (SDL_GL_SetSwapInterval(-1) != 0) SDL_GL_SetSwapInterval(1);
+                    g.suspended = false; g.sinceSwitchMs = 0.0;
+                    LOG_MESSAGE("[Window] V-Sync resumed: frame %.1f ms", g.workMs);
+                }
+            }
+        }
+        g.lastSwapEnd = swapEnd;
+    }
+}
+
 // V-Sync adaptativo: sincroniza con el monitor cuando el frame llega a tiempo y, si llega tarde,
 // lo presenta sin esperar al siguiente refresco (puede verse algo de tearing en ese frame). Con el
 // vsync clásico (intervalo 1 + doble buffer) un frame que tarda un poco más que un refresco espera
@@ -245,6 +314,8 @@ void ComponentWindow::InitWindow()
 // Si el driver no soporta el modo adaptativo (WGL/GLX_EXT_swap_control_tear), vsync normal.
 void ComponentWindow::ApplyVSync(bool enabled) const
 {
+    vsyncGov.suspended = false;
+    vsyncGov.sinceSwitchMs = 0.0;
     if (!enabled) {
         SDL_GL_SetSwapInterval(0);
         LOG_MESSAGE("[Window] V-Sync disabled");
@@ -478,7 +549,9 @@ void ComponentWindow::FlipGlobalToWindow()
 
     {
         BZ_ZONE_N("Flip: SwapWindow (vsync/GPU wait)");
+        const Uint64 swapStart = SDL_GetPerformanceCounter();
         SDL_GL_SwapWindow(window);
+        GovernVSync(window, swapStart, SDL_GetPerformanceCounter());
     }
     BZ_GPU_COLLECT();
 }
@@ -501,7 +574,10 @@ void ComponentWindow::ClearOGLFrameBuffers() const
 
     // Picking y capas de composición siempre transparentes
     glClearColor(0.0f, 0.0f, 0.0f, 0.0f);
-    render->ChangeOpenGLFramebuffer(pickingColorBuffer.FBO);          glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+    // Sin pase de picking este frame el FBO conserva el anterior (ver ComponentRender::UpdatePickingPassNeeded)
+    if (render->isPickingPassThisFrame()) {
+        render->ChangeOpenGLFramebuffer(pickingColorBuffer.FBO);      glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+    }
     render->ChangeOpenGLFramebuffer(openGLBuffers.globalFBO);         glClear(GL_COLOR_BUFFER_BIT);
     render->ChangeOpenGLFramebuffer(openGLBuffers.backgroundFBO);     glClear(GL_COLOR_BUFFER_BIT);
     render->ChangeOpenGLFramebuffer(openGLBuffers.foregroundFBO);     glClear(GL_COLOR_BUFFER_BIT);
@@ -545,7 +621,11 @@ void ComponentWindow::ImGuiInitialize(const std::string& configFile)
 
     // Setup Platform/Renderer backends
     ImGui_ImplSDL2_InitForOpenGL(window, context);
+#ifdef __EMSCRIPTEN__
+    auto glsl_version = "#version 300 es";
+#else
     auto glsl_version = "#version 130";
+#endif
     ImGui_ImplOpenGL3_Init(glsl_version);
 
     ImGuiIO &io = ImGui::GetIO();
@@ -632,6 +712,7 @@ void ComponentWindow::setGuiZmoOperation(ImGuizmo::OPERATION operation)
 
 void ComponentWindow::CreatePickingColorBuffer()
 {
+    if (auto *render = Components::get()->Render()) render->requestPickingPass();   // FBO nuevo y vacio: redibujarlo ya
     if (pickingColorBuffer.FBO != 0) {
         glDeleteFramebuffers(1, &pickingColorBuffer.FBO);
         glDeleteTextures(1, &pickingColorBuffer.rbgTexture);
@@ -1007,6 +1088,12 @@ void ComponentWindow::setRendererSize(int w, int h)
 // stops following window resizes for the rest of the session (see git history around 2026-09-15).
 void ComponentWindow::setInitialRendererSize(int w, int h)
 {
+#ifdef __EMSCRIPTEN__
+    // En la web el canvas tiene tamaño fijo y no llega ningún evento de redimensionado que rehaga los buffers:
+    // cambiar aquí el tamaño de render dejaría la cadena de postproceso con un tamaño distinto al de los FBOs
+    (void) w; (void) h;
+    return;
+#endif
     widthRender = w;
     heightRender = h;
 }
