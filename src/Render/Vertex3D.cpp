@@ -203,10 +203,10 @@ Vertex3D Vertex3D::randomVertex()
     };
 }
 
-void Vertex3D::toFloat(float v[4]) const
+// Writes x, y, z only: callers pass float[3] for ImGui::DragFloat3 (writing a 4th value overflowed their stack array)
+void Vertex3D::toFloat(float v[3]) const
 {
     v[0] = x;
     v[1] = y;
     v[2] = z;
-    v[3] = 1.0f;
 }

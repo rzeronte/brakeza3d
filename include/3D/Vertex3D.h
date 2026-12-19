@@ -36,7 +36,7 @@ public:
     bool operator!=(const Vertex3D &pm) const;
     bool operator==(const Vertex3D &pm) const;
 
-    void toFloat(float *v) const;
+    void toFloat(float v[3]) const;   // x, y, z
     void setScaled(float);
     float distance(Vertex3D);
     [[nodiscard]] float getModule() const;
