@@ -19,12 +19,11 @@
     margin-bottom: 1rem;
 }
 
-/* As big as it fits: the widest 16:9 box that fits in the window under the navigation bar */
+/* The whole window under the navigation bar: the engine adapts its resolution to whatever size this is */
 .player {
     position: relative;
-    width: min(100vw, calc((100vh - var(--ifm-navbar-height)) * 16 / 9));
-    margin: 0 auto;
-    aspect-ratio: 16 / 9;
+    width: 100%;
+    height: calc(100vh - var(--ifm-navbar-height));
     background: #0b0d12;
     overflow: hidden;
     scroll-margin-top: var(--ifm-navbar-height);
