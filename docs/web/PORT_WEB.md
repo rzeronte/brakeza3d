@@ -51,6 +51,10 @@ cmake --build build-web
 python platform/web/serve.py build-web 8099      # http://127.0.0.1:8099/Brakeza3D.html
 ```
 
+Para la sección «Demo Online» de la web: compilar sin `BRAKEZA_WEB_REMOTE_LOG` y ejecutar
+`cmake --build build-web --target web_publish`, que copia la build a `website/static/demo/` (fuera de git). El deploy
+de la web la sube con el resto de ficheros estáticos. Los `.mp4` y `.blend` de `assets/` no entran en el `.data`.
+
 Los assets van empaquetados en `Brakeza3D.data` al enlazar, y Ninja no vuelve a enlazar si solo cambia un asset
 (un `.lua`, una escena...). Para que entre el cambio, borra `build-web/Brakeza3D.html` antes de compilar.
 
